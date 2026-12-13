@@ -9,7 +9,7 @@
 <body>
     <div class="container">
         <div class="page-header">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <svg data-icon="folder"></svg>
             <span class="page-title">LLTM</span>
             <span id="unsavedIndicator" style="display:none" class="unsaved-badge" data-i18n="unsaved">Unsaved changes</span>
         </div>
@@ -28,22 +28,22 @@
                     <div class="side-toolbar">
 
                         <div class="stb-group">
-                            <button id="saveBtn" class="btn btn-primary btn-save stb-btn">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                            <button id="saveBtn" class="btn btn-primary btn-save stb-btn" data-i18n-title="save">
+                                <svg data-icon="save"></svg>
                                 <span data-i18n="save">Save</span>
                             </button>
-                            <button id="cancelBtn" class="btn stb-btn" data-i18n="cancel">Cancel</button>
+                            <button id="cancelBtn" class="btn stb-btn" data-i18n-title="cancel"><svg data-icon="x"></svg><span data-i18n="cancel">Cancel</span></button>
                         </div>
 
                         <div class="stb-divider"></div>
 
                         <div class="stb-group">
-                            <button id="addRoot" class="btn stb-btn">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+                            <button id="addRoot" class="btn stb-btn" data-i18n-title="addFolder">
+                                <svg data-icon="folder-plus"></svg>
                                 <span data-i18n="addFolder">Folder</span>
                             </button>
-                            <button id="addRootLink" class="btn stb-btn">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="10" y1="20" x2="14" y2="20"/></svg>
+                            <button id="addRootLink" class="btn stb-btn" data-i18n-title="addRootLink">
+                                <svg data-icon="link-plus"></svg>
                                 <span data-i18n="addRootLink">Root Link</span>
                             </button>
                         </div>
@@ -51,16 +51,12 @@
                         <div class="stb-divider"></div>
 
                         <div class="stb-group">
-                            <button id="exportBtn" class="btn stb-btn">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                            <button id="exportBtn" class="btn stb-btn" data-i18n-title="export">
+                                <svg data-icon="upload"></svg>
                                 <span data-i18n="export">Export</span>
-                                <label class="export-unique-label stb-unique" title="Unique filename">
-                                    <input type="checkbox" id="exportUnique" checked />
-                                    <span data-i18n="uniqueName">uniq</span>
-                                </label>
                             </button>
-                            <label for="importFile" class="btn stb-btn">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            <label for="importFile" class="btn stb-btn" data-i18n-title="import">
+                                <svg data-icon="download"></svg>
                                 <span data-i18n="import">Import</span>
                             </label>
                             <input id="importFile" type="file" accept=".txt,text/plain" style="display:none" />
@@ -69,25 +65,25 @@
                         <div class="stb-divider"></div>
 
                         <div class="stb-group">
-                            <button id="cleanBtn" class="btn stb-btn">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-                                <span data-i18n="clean">Clean</span>
-                            </button>
-                            <button id="undoBtn" class="btn stb-btn">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.5"/></svg>
+                            <button id="undoBtn" class="btn stb-btn" data-i18n-title="undo">
+                                <svg data-icon="rotate"></svg>
                                 <span data-i18n="undo">Undo</span>
+                            </button>
+                            <button id="cleanBtn" class="btn stb-btn" data-i18n-title="clean">
+                                <svg data-icon="trash"></svg>
+                                <span data-i18n="clean">Clean</span>
                             </button>
                         </div>
 
                         <div class="stb-divider"></div>
 
                         <div class="stb-group">
-                            <button id="exportAll" class="btn btn-primary stb-btn">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                            <button id="exportAll" class="btn btn-primary stb-btn" data-i18n-title="exportAll">
+                                <svg data-icon="upload"></svg>
                                 <span data-i18n="exportAll">Export All</span>
                             </button>
-                            <label for="importAll" class="btn btn-primary stb-btn">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            <label for="importAll" class="btn btn-primary stb-btn" data-i18n-title="importAll">
+                                <svg data-icon="download"></svg>
                                 <span data-i18n="importAll">Import All</span>
                             </label>
                             <input id="importAll" type="file" accept=".txt,text/plain" style="display:none" />
@@ -96,20 +92,20 @@
                         <div class="stb-divider"></div>
 
                         <div class="stb-group">
-                            <a id="helpBtn" href="docs/lltm-guide-en.pdf" download class="btn stb-btn">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                                Help
-                            </a>
+                            <button id="helpBtn" type="button" class="btn stb-btn" data-i18n-title="help">
+                                <svg data-icon="help"></svg>
+                                <span data-i18n="help">Help</span>
+                            </button>
                         </div>
 
                     </div>
 
                     <div class="side-search">
                         <div class="search-box">
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                            <svg data-icon="search"></svg>
                             <input id="search" data-i18n-placeholder="searchPlaceholder" placeholder="Search…" autocomplete="off" />
-                            <button id="clearSearch" class="clear-btn" data-i18n-title="clean">
-                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                            <button id="clearSearch" class="clear-btn" data-i18n-title="clearSearch">
+                                <svg data-icon="x"></svg>
                             </button>
                         </div>
                     </div>
@@ -153,7 +149,7 @@
                         <div class="setting-row">
                             <div class="setting-info">
                                 <span class="setting-name" data-i18n="autosave">Autosave</span>
-                                <span class="setting-desc" data-i18n="autosaveDesc">Save changes every 30s</span>
+                                <span class="setting-desc" data-i18n="autosaveDesc">Save changes automatically on every edit</span>
                             </div>
                             <label class="toggle"><input type="checkbox" id="settingAutosave" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
                         </div>
@@ -174,6 +170,25 @@
                             <label class="toggle"><input type="checkbox" id="settingSaveTabs" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
                         </div>
 
+                        <div class="setting-row setting-row-sync">
+                            <div class="setting-info">
+                                <span class="setting-name" data-i18n="cloudSyncLabel">Cloud Sync (Chrome Account)</span>
+                                <span class="setting-desc" data-i18n="cloudSyncDesc">Sync your link tree across Chrome browsers</span>
+                                <span class="setting-desc" id="cloudSyncStatus" data-i18n="cloudSyncOff">Sync is off</span>
+                            </div>
+                            <label class="toggle"><input type="checkbox" id="settingCloudSync" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+                            <div class="cloud-sync-actions">
+                                <button id="syncNowBtn" class="btn btn-sm" type="button" data-i18n-title="syncNow"><svg data-icon="refresh-cw"></svg><span data-i18n="syncNow">Sync Now</span></button>
+                                <button id="pullCloudBtn" class="btn btn-sm" type="button" data-i18n-title="pullFromCloud"><svg data-icon="cloud-download"></svg><span data-i18n="pullFromCloud">Pull from Cloud</span></button>
+                            </div>
+                            <section class="cloud-inspector" aria-labelledby="cloudInspectorTitle">
+                                <div id="cloudInspectorTitle" class="cloud-inspector-title" data-i18n="cloudInspectorTitle">Cloud Inspector</div>
+                                <div id="cloudInspectorStatus" class="cloud-inspector-status" data-i18n="cloudInspectorEmpty">No data in Chrome cloud yet</div>
+                                <button id="cloudContentsToggle" class="cloud-contents-toggle" type="button" data-i18n-title="viewCloudContents" aria-expanded="false"><span data-i18n="viewCloudContents">View Cloud Contents</span></button>
+                                <div id="cloudContentsPreview" class="cloud-contents-preview" hidden></div>
+                            </section>
+                        </div>
+
                         <div class="setting-row">
                             <div class="setting-info">
                                 <span class="setting-name" data-i18n="layoutCorrection">Layout correction</span>
@@ -184,40 +199,13 @@
 
                         <div class="setting-row">
                             <div class="setting-info">
-                                <span class="setting-name" data-i18n="nestedLinksFeature">Nested Links</span>
-                                <span class="setting-desc" data-i18n="nestedLinksFeatureDesc">Enable links inside links with keyboard navigation</span>
-                            </div>
-                            <label class="toggle"><input type="checkbox" id="settingNestedLinks" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-                        </div>
-
-                        <div class="setting-row">
-                            <div class="setting-info">
-                                <span class="setting-name" data-i18n="nestedLinksSearchLabel">Deep Search</span>
-                                <span class="setting-desc" data-i18n="nestedLinksSearchDesc">Include nested links in search results (use .. prefix)</span>
-                            </div>
-                            <label class="toggle"><input type="checkbox" id="settingNestedLinksSearch" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-                        </div>
-
-                        <div class="setting-row">
-                            <div class="setting-info">
-                                <span class="setting-name" data-i18n="altQModeLabel">Alt+Q Mode</span>
-                                <span class="setting-desc" data-i18n="altQModeDesc">How Alt+Q opens the link list</span>
-                            </div>
-                            <select id="settingAltQMode" class="setting-select">
-                                <option value="popup" data-i18n="altQModePopup">Popup</option>
-                                <option value="window" data-i18n="altQModeWindow">Window</option>
-                            </select>
-                        </div>
-
-                        <div class="setting-row">
-                            <div class="setting-info">
                                 <span class="setting-name" data-i18n="uiScalePopup">UI Scale (popup)</span>
                                 <span class="setting-desc" data-i18n="uiScalePopupDesc">Popup interface size (80–160%)</span>
                             </div>
                             <div class="scale-btns">
-                                <button class="scale-btn" id="scalePopupDec">−</button>
+                                <button class="scale-btn" id="scalePopupDec" data-i18n-title="decreaseScale">−</button>
                                 <span class="scale-val" id="settingScaleVal">100%</span>
-                                <button class="scale-btn" id="scalePopupInc">+</button>
+                                <button class="scale-btn" id="scalePopupInc" data-i18n-title="increaseScale">+</button>
                             </div>
                         </div>
 
@@ -227,20 +215,20 @@
                                 <span class="setting-desc" data-i18n="uiScaleSettingsDesc">Settings page size (80–160%)</span>
                             </div>
                             <div class="scale-btns">
-                                <button class="scale-btn" id="scaleOptDec">−</button>
+                                <button class="scale-btn" id="scaleOptDec" data-i18n-title="decreaseScale">−</button>
                                 <span class="scale-val" id="settingOptionsScaleVal">115%</span>
-                                <button class="scale-btn" id="scaleOptInc">+</button>
+                                <button class="scale-btn" id="scaleOptInc" data-i18n-title="increaseScale">+</button>
                             </div>
                         </div>
 
                     </div>
                     <div class="settings-actions">
-                        <button id="exportSettings" class="btn btn-sm">
-                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        <button id="exportSettings" class="btn btn-sm" data-i18n-title="exportSettings">
+                            <svg data-icon="upload"></svg>
                             <span data-i18n="exportSettings">Export settings</span>
                         </button>
-                        <label for="importSettings" class="btn btn-sm">
-                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        <label for="importSettings" class="btn btn-sm" data-i18n-title="importSettings">
+                            <svg data-icon="download"></svg>
                             <span data-i18n="importSettings">Import settings</span>
                         </label>
                         <input id="importSettings" type="file" accept=".txt,text/plain" style="display:none" />
@@ -251,8 +239,8 @@
                     <div class="panel-header" data-i18n="savedTabsTitle">Saved Tab Sessions</div>
                     <div id="savedTabsPanel" style="padding:8px 14px 12px"></div>
                     <div class="settings-actions" style="border-top:1px solid var(--border2);padding:8px 14px">
-                        <label for="importSessionsFile" class="btn btn-sm">
-                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        <label for="importSessionsFile" class="btn btn-sm" data-i18n-title="importSessions">
+                            <svg data-icon="download"></svg>
                             <span data-i18n="importSessions">Import sessions</span>
                         </label>
                         <input id="importSessionsFile" type="file" accept=".txt,text/plain" style="display:none" />
@@ -266,8 +254,6 @@
                         <div class="shortcut-row"><kbd>↑</kbd><kbd>↓</kbd><span data-i18n="shortcutNav">Navigate links</span></div>
                         <div class="shortcut-row"><kbd>Enter</kbd><span data-i18n="shortcutNewTab">Open in new tab</span></div>
                         <div class="shortcut-row"><kbd>Shift+Enter</kbd><span data-i18n="shortcutCurTab">Open in current tab</span></div>
-                        <div class="shortcut-row"><kbd>Shift+→</kbd><span data-i18n="shortcutIntoChildren">Open sub-links</span></div>
-                        <div class="shortcut-row"><kbd>Shift+←</kbd><span data-i18n="shortcutBackParent">Back from sub-links</span></div>
                         <div class="shortcut-row"><kbd>Esc</kbd><span data-i18n="shortcutEsc">Clear search / go to root</span></div>
                         <div class="shortcut-row"><kbd>Alt+S</kbd><span data-i18n="shortcutSave">Save tree</span></div>
                     </div>

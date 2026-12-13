@@ -1,31 +1,12 @@
 
-import { filterTree, safeArray, countLinks, findNode, findParentAndIndex, findLinkParent, findLinkDeep } from '../core/tree.js';
+import { safeArray, countLinks, findParentAndIndex, findLinkParent } from '../core/tree.js';
 import { getFaviconUrl } from '../utils/favicon.js';
 import { debounce } from '../utils/debounce.js';
-import { t } from '../utils/i18n.js';
-import { filterTreeWithLayout } from '../utils/layout.js';
+import { t, getLanguage } from '../utils/i18n.js';
 import { saveCollapsed, saveTree, getCachedTree } from '../storage/storage.js';
+import { createIcon } from '../utils/icons.js';
 
-const _svgCache = new Map();
-function svgEl(s) {
-  if (!_svgCache.has(s)) {
-    const d = document.createElement('div');
-    d.innerHTML = s;
-    _svgCache.set(s, d.firstElementChild);
-  }
-  return _svgCache.get(s).cloneNode(true);
-}
-
-const IC = {
-  folder:  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
-  chevD:   '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>',
-  chevR:   '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg>',
-  openAll: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
-  copy:    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
-  back:    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>',
-  link:    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
-  home:    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
-};
+const IC = { folder: "folder", openAll: "external-link", copy: "copy", check: "check", back: "arrow-left", link: "link-2", home: "home" };
 
 let _mounted          = false;
 let _treeEl           = null;
@@ -37,21 +18,16 @@ let _query            = '';
 let _layoutCorrection = true;
 let _onSavePage       = null;
 let _onSaveTabs       = null;
+let _onRestoreSession = null;
+let _onDeleteSession  = null;
+let _savedTabs        = [];
 let _navIndex         = -1;
 let _navItems         = [];
+let _navActive        = false;
 let _descTimer        = null;
 let _dragData         = null;
-let _settings         = {};
-let _sublinkPopup     = null;
-
-let _drillStack = [];
-
+const _copyFeedbackTimers = new WeakMap();
 const _saveCollapsedD = debounce((ids) => saveCollapsed(ids), 500);
-
-const _searchDebounced = debounce(() => {
-  _query = _searchEl ? _searchEl.value.trim() : '';
-  _doRender();
-}, 120);
 
 export function showToast(message, durationMs = 3000) {
   if (!message) return;
@@ -72,7 +48,7 @@ export function showToast(message, durationMs = 3000) {
 }
 
 export function mount(container, state) {
-  const toggleAllBtn = document.getElementById('toggleAll');
+  const toggleAllBtn = document.getElementById('expandAllBtn');
   if (toggleAllBtn) {
     const newBtn = toggleAllBtn.cloneNode(true);
     toggleAllBtn.parentNode.replaceChild(newBtn, toggleAllBtn);
@@ -83,9 +59,11 @@ export function mount(container, state) {
     _cachedTree       = state.tree;
     _collapsed        = state.collapsed instanceof Set ? state.collapsed : new Set(state.collapsed);
     _layoutCorrection = (state.settings || {}).layoutCorrection !== false;
-    _settings         = state.settings || {};
     _onSavePage       = state.onSavePage;
     _onSaveTabs       = state.onSaveTabs;
+    _onRestoreSession = state.onRestoreSession;
+    _onDeleteSession  = state.onDeleteSession;
+    _savedTabs        = safeArray(state.savedTabs);
     _doRender();
     return;
   }
@@ -95,9 +73,11 @@ export function mount(container, state) {
   _collapsed        = state.collapsed instanceof Set ? state.collapsed : new Set(state.collapsed);
   _cachedTree       = state.tree;
   _layoutCorrection = (state.settings || {}).layoutCorrection !== false;
-  _settings         = state.settings || {};
   _onSavePage       = state.onSavePage;
   _onSaveTabs       = state.onSaveTabs;
+  _onRestoreSession = state.onRestoreSession;
+  _onDeleteSession  = state.onDeleteSession;
+  _savedTabs        = safeArray(state.savedTabs);
 
   _searchEl  = document.getElementById('popupSearch');
   _descPanel = document.getElementById('descPanel');
@@ -108,21 +88,41 @@ export function mount(container, state) {
     try { chrome.runtime.openOptionsPage(); } catch { window.open('options.html', '_blank'); }
   });
   document.getElementById('savePageBtn')?.addEventListener('click', _showSavePageUI);
-  document.getElementById('saveTabsBtn')?.addEventListener('click', () => _onSaveTabs?.());
+  document.getElementById('saveSessionBtn')?.addEventListener('click', () => _showSaveTabsUI());
+  document.getElementById('saveTabsBtn')?.addEventListener('click', _toggleSavedSessionsUI);
+  document.getElementById('savedSessionsClose')?.addEventListener('click', () => {
+    document.getElementById('savedSessionsOverlay').style.display = 'none';
+  });
+  document.getElementById('popupSaveSessionBtn')?.addEventListener('click', () => {
+    document.getElementById('savedSessionsOverlay').style.display = 'none';
+    _showSaveTabsUI(true);
+  });
 
-  if (_searchEl) _searchEl.addEventListener('input', _searchDebounced);
+  if (_searchEl) _searchEl.addEventListener('input', () => {
+    _navActive = false;
+    _query = _searchEl.value.trim();
+    _doRender();
+  });
+  if (_searchEl) _searchEl.addEventListener('focus', () => { _navActive = false; });
+  if (_searchEl) _searchEl.addEventListener('pointerdown', () => { _navActive = false; });
 
   document.addEventListener('keydown', _handleKeydown);
   _doRender();
 }
 
 export function focusSearch() {
+  _navActive = false;
   if (_searchEl) { _searchEl.focus(); _searchEl.select(); }
 }
 
 export function updateCachedTree(tree) {
   _cachedTree = tree;
   _doRender();
+}
+
+export function updateSavedTabs(sessions) {
+  _savedTabs = safeArray(sessions);
+  if (document.getElementById('savedSessionsOverlay')?.style.display === 'flex') _renderPopupSavedSessions();
 }
 
 export function renderTree(list, query, collapsed) {
@@ -147,22 +147,10 @@ function _doRender() {
   let list;
   let isDeepFlat = false;
   if (_query) {
-    const isDeepSearch = _query.startsWith('..') || _query.startsWith('\\\\') || _query.startsWith('//');
-    if (isDeepSearch) {
-      const deepQuery = _query.slice(2).trim();
-      if (!deepQuery) {
-        list = _collectAllLinksFlat(_cachedTree);
-      } else {
-        list = _layoutCorrection
-          ? _filterTreeDeepFlatWithLayout(_cachedTree, deepQuery)
-          : _filterTreeDeepFlat(_cachedTree, deepQuery);
-      }
-      isDeepFlat = true;
-    } else {
-      list = _layoutCorrection
-        ? filterTreeWithLayout(_cachedTree, _query, filterTree)
-        : filterTree(_cachedTree, _query);
-    }
+    list = _layoutCorrection
+      ? _filterTreeDeepFlatWithLayout(_cachedTree, _query)
+      : _filterTreeDeepFlat(_cachedTree, _query);
+    isDeepFlat = true;
   } else {
     list = safeArray(_cachedTree);
   }
@@ -170,14 +158,17 @@ function _doRender() {
   _treeEl.innerHTML = '';
   _resetNav();
 
-  if (!list.length) { _renderEmpty(); return; }
+  const quickSave = _isQuickSaveQuery(_query);
+  if (!list.length && !quickSave) { _renderEmpty(); return; }
 
   const frag = document.createDocumentFragment();
 
   if (isDeepFlat) {
     for (let i = 0; i < list.length; i++) {
       frag.appendChild(_renderDeepResult(list[i]));
+      if (quickSave && i === 0) frag.appendChild(_renderQuickSaveAction());
     }
+    if (quickSave && list.length === 0) frag.appendChild(_renderQuickSaveAction());
   } else {
     for (let i = 0; i < list.length; i++) {
       const node = list[i];
@@ -196,6 +187,41 @@ function _doRender() {
   }
 
   _treeEl.appendChild(frag);
+  _updateNavItems();
+  if (_navItems.length) _setNavFocus(0);
+}
+
+function _isQuickSaveQuery(query) {
+  if (!query) return false;
+  const queryVariants = _layoutCorrection ? _getLayoutVariants(query).layoutVariants : [query.toLowerCase()];
+  const triggers = ['save', 'save page', 'сохранить', 'сохр'];
+  const triggerPrefixes = new Set();
+  for (const trigger of triggers) {
+    const variants = _layoutCorrection ? _getLayoutVariants(trigger).layoutVariants : [trigger];
+    for (const variant of variants) triggerPrefixes.add(variant.toLowerCase());
+  }
+  return queryVariants.some(value => {
+    const prefix = value.trim().toLowerCase();
+    return prefix && [...triggerPrefixes].some(trigger => trigger.startsWith(prefix));
+  });
+}
+
+function _renderQuickSaveAction() {
+  const el = document.createElement('div');
+  el.className = 'link quick-save-item';
+  el.tabIndex = -1;
+  el.dataset.action = 'quick-save';
+  el.setAttribute('role', 'button');
+  el.setAttribute('aria-label', t('quickSaveCurrentPage'));
+  el.title = t('quickSaveCurrentPage');
+  const icon = document.createElement('span');
+  icon.className = 'link-icon';
+  icon.appendChild(createIcon('save'));
+  const title = document.createElement('div');
+  title.className = 'link-title';
+  title.textContent = t('quickSaveCurrentPage');
+  el.append(icon, title);
+  return el;
 }
 
 function _renderEmpty() {
@@ -215,7 +241,9 @@ function _renderEmpty() {
 
   const btn = document.createElement('button');
   btn.className = 'empty-btn';
-  btn.appendChild(svgEl(IC.folder));
+  btn.title = t('addFolderBtn');
+  btn.setAttribute('aria-label', btn.title);
+  btn.appendChild(createIcon(IC.folder));
   btn.appendChild(document.createTextNode(t('addFolderBtn')));
   btn.addEventListener('click', () => {
     try { chrome.runtime.openOptionsPage(); } catch { window.open('options.html', '_blank'); }
@@ -232,9 +260,18 @@ function _collectDeepMatches(tree, needle) {
   function searchLinks(links, path) {
     for (const link of safeArray(links)) {
       if (!link) continue;
-      const text = ((link.title || '') + (link.url || '') + (link.description || '')).toLowerCase();
+      const title = (link.title || '').toLowerCase();
+      const url = (link.url || '').toLowerCase();
+      const description = (link.description || '').toLowerCase();
+      const text = `${title} ${url} ${description}`;
       if (text.includes(needle)) {
-        results.push({ link, breadcrumb: path.slice() });
+        const score = title === needle ? 0
+          : title.startsWith(needle) ? 1
+          : title.includes(needle) ? 2
+          : url.startsWith(needle) ? 3
+          : url.includes(needle) ? 4
+          : 5;
+        results.push({ link, breadcrumb: path.slice(), score, order: results.length });
       }
       if (Array.isArray(link.children) && link.children.length > 0) {
         searchLinks(link.children, [...path, link.title || link.url || '']);
@@ -258,7 +295,7 @@ function _collectDeepMatches(tree, needle) {
 function _filterTreeDeepFlat(tree, query) {
   if (!query || !query.trim()) return [];
   const needle = query.toLowerCase().trim();
-  return _collectDeepMatches(tree, needle);
+  return _collectDeepMatches(tree, needle).sort((a, b) => a.score - b.score || a.order - b.order);
 }
 
 function _filterTreeDeepFlatWithLayout(tree, query) {
@@ -270,32 +307,6 @@ function _filterTreeDeepFlatWithLayout(tree, query) {
     if (r.length > best.length) best = r;
   }
   return best;
-}
-
-function _collectAllLinksFlat(tree) {
-  const results = [];
-
-  function collectLinks(links, path) {
-    for (const link of safeArray(links)) {
-      if (!link || (!link.url && !link.title)) continue;
-      results.push({ link, breadcrumb: path.slice() });
-      if (Array.isArray(link.children) && link.children.length > 0) {
-        collectLinks(link.children, [...path, link.title || link.url || '']);
-      }
-    }
-  }
-
-  function collectNodes(nodes, path) {
-    for (const node of safeArray(nodes)) {
-      if (!node) continue;
-      const nodePath = node.__isRoot ? path : [...path, node.title || ''];
-      collectLinks(safeArray(node.links), nodePath);
-      collectNodes(safeArray(node.children), nodePath);
-    }
-  }
-
-  collectNodes(tree, []);
-  return results;
 }
 
 function _getLayoutVariants(query) {
@@ -319,7 +330,7 @@ function _getLayoutVariants(query) {
 
 function _renderDeepResult(item) {
   const { link, breadcrumb } = item;
-  const el = _renderLink(link);
+  const el = _renderLink(link, { includeChildren: false });
   el.classList.add('deep-result');
 
   if (breadcrumb && breadcrumb.length > 0) {
@@ -346,14 +357,11 @@ function _renderNode(node, container) {
   row.className = 'folder-row';
   row.dataset.action = 'toggle-folder';
   row.dataset.id = node.id;
+  row.setAttribute('aria-expanded', String(!_collapsed.has(node.id)));
 
   const fi = document.createElement('span');
   fi.className = 'folder-icon';
-  fi.appendChild(svgEl(IC.folder));
-
-  const arrow = document.createElement('span');
-  arrow.className = 'fold-toggle';
-  arrow.innerHTML = _collapsed.has(node.id) ? IC.chevR : IC.chevD;
+  fi.appendChild(createIcon(IC.folder));
 
   const name = document.createElement('span');
   name.className = 'fold-name';
@@ -367,14 +375,7 @@ function _renderNode(node, container) {
     name.appendChild(badge);
   }
 
-  const oaBtn = document.createElement('button');
-  oaBtn.className = 'icon-action-btn';
-  oaBtn.title = t('openAll');
-  oaBtn.dataset.action = 'open-all';
-  oaBtn.dataset.id = node.id;
-  oaBtn.appendChild(svgEl(IC.openAll));
-
-  row.append(fi, arrow, name, oaBtn);
+  row.append(fi, name);
   folder.appendChild(row);
 
   const wrap = document.createElement('div');
@@ -399,7 +400,7 @@ function _renderNode(node, container) {
   container.appendChild(folder);
 }
 
-function _renderLink(link) {
+function _renderLink(link, { includeChildren = true } = {}) {
   const el = document.createElement('div');
   el.className = 'link';
   el.tabIndex = -1;
@@ -418,7 +419,7 @@ function _renderLink(link) {
   } else {
     const li = document.createElement('span');
     li.className = 'link-icon';
-    li.appendChild(svgEl(IC.link));
+    li.appendChild(createIcon(IC.link));
     el.appendChild(li);
   }
 
@@ -441,38 +442,29 @@ function _renderLink(link) {
   const openBtn = document.createElement('button');
   openBtn.className = 'icon-action-btn';
   openBtn.title = t('openNewTab');
+  openBtn.setAttribute('aria-label', openBtn.title);
   openBtn.dataset.action = 'open-link';
   openBtn.dataset.url = link.url || '';
-  openBtn.appendChild(svgEl(IC.openAll));
+  openBtn.appendChild(createIcon(IC.openAll));
 
   const openCurBtn = document.createElement('button');
   openCurBtn.className = 'icon-action-btn';
   openCurBtn.title = t('openCurTab');
+  openCurBtn.setAttribute('aria-label', openCurBtn.title);
   openCurBtn.dataset.action = 'open-current';
   openCurBtn.dataset.url = link.url || '';
-  openCurBtn.appendChild(svgEl(IC.back));
+  openCurBtn.appendChild(createIcon(IC.back));
 
   const copyBtn = document.createElement('button');
   copyBtn.className = 'icon-action-btn';
   copyBtn.title = t('copyUrl');
+  copyBtn.setAttribute('aria-label', copyBtn.title);
   copyBtn.dataset.action = 'copy-url';
   copyBtn.dataset.url = link.url || '';
-  copyBtn.appendChild(svgEl(IC.copy));
+  copyBtn.appendChild(createIcon(IC.copy));
 
   actions.append(openBtn, openCurBtn, copyBtn);
   el.append(content, actions);
-
-  if (link.children && link.children.length > 0 && _settings && _settings.nestedLinksEnabled) {
-    const childIndicator = document.createElement('span');
-    childIndicator.className = 'link-has-children';
-    childIndicator.title = 'Shift+→ or click to open sub-links';
-    childIndicator.appendChild(svgEl(IC.chevR));
-    childIndicator.addEventListener('click', (e) => {
-      e.stopPropagation();
-      _drillInto(link);
-    });
-    el.insertBefore(childIndicator, actions);
-  }
 
   if (link.description) {
     el.addEventListener('mouseenter', () => {
@@ -483,7 +475,18 @@ function _renderLink(link) {
   }
 
   _wireDrag(el, 'link', link.id);
-  return el;
+  const item = document.createElement('div');
+  item.className = 'link-tree-item';
+  item.appendChild(el);
+  if (includeChildren && Array.isArray(link.children) && link.children.length) {
+    const children = document.createElement('div');
+    children.className = 'sublinks-inline';
+    for (const child of link.children) {
+      if (child && (child.url || child.title)) children.appendChild(_renderLink(child));
+    }
+    item.appendChild(children);
+  }
+  return item;
 }
 
 function _showDesc(link) {
@@ -512,20 +515,24 @@ function _showSavePageUI() {
   const titleInput = document.getElementById('savePageTitleInput');
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
     if (titleInput && tabs?.[0]) titleInput.value = tabs[0].title || tabs[0].url || '';
+    titleInput?.focus();
+    titleInput?.select();
   });
 
   const folderList = document.getElementById('savePageFolderList');
   if (!folderList) return;
+  folderList.setAttribute('aria-label', t('savePageTo'));
   folderList.innerHTML = '';
 
   const frag = document.createDocumentFragment();
 
   const rootItem = document.createElement('div');
   rootItem.className = 'sp-folder-item sp-root selected';
+  rootItem.tabIndex = -1;
   rootItem.dataset.folderId = '';
   const rootIcon = document.createElement('span');
   rootIcon.className = 'sp-folder-icon';
-  rootIcon.appendChild(svgEl(IC.home));
+  rootIcon.appendChild(createIcon(IC.home));
   const rootLabel = document.createElement('span');
   rootLabel.textContent = t('savePageRoot');
   rootItem.append(rootIcon, rootLabel);
@@ -538,11 +545,12 @@ function _showSavePageUI() {
       if (!n || n.__isRoot) continue;
       const item = document.createElement('div');
       item.className = 'sp-folder-item';
+      item.tabIndex = -1;
       item.dataset.folderId = n.id;
       item.style.paddingLeft = `${12 + depth * 14}px`;
       const icon = document.createElement('span');
       icon.className = 'sp-folder-icon';
-      icon.appendChild(svgEl(IC.folder));
+      icon.appendChild(createIcon(IC.folder));
       const lbl = document.createElement('span');
       lbl.textContent = n.title || t('untitled');
       item.append(icon, lbl);
@@ -558,7 +566,7 @@ function _showSavePageUI() {
 
   const subLinkLabel = document.createElement('div');
   subLinkLabel.className = 'sp-label';
-  subLinkLabel.textContent = 'Save as sub-link of:';
+  subLinkLabel.textContent = t('saveAsSubLink');
   subLinkSection.appendChild(subLinkLabel);
 
   const subLinkList = document.createElement('div');
@@ -572,10 +580,11 @@ function _showSavePageUI() {
         if (!l || (!l.url && !l.title)) continue;
         const item = document.createElement('div');
         item.className = 'sp-folder-item';
+        item.tabIndex = -1;
         item.dataset.linkId = l.id;
         const icon = document.createElement('span');
         icon.className = 'sp-folder-icon';
-        icon.appendChild(svgEl(IC.link));
+        icon.appendChild(createIcon(IC.link));
         const lbl = document.createElement('span');
         lbl.textContent = l.title || l.url || t('untitled');
         item.append(icon, lbl);
@@ -596,9 +605,12 @@ function _showSavePageUI() {
     if (!item) return;
     folderList.querySelector('.selected')?.classList.remove('selected');
     item.classList.add('selected');
+    item.focus();
   };
 
   overlay.style.display = 'flex';
+  titleInput?.focus();
+  titleInput?.select();
 
   const confirmBtn = document.getElementById('savePageConfirm');
   const cancelBtn  = document.getElementById('savePageCancelBtn');
@@ -607,16 +619,145 @@ function _showSavePageUI() {
   confirmBtn?.parentNode?.replaceChild(newConfirm, confirmBtn);
   cancelBtn?.parentNode?.replaceChild(newCancel, cancelBtn);
 
-  newConfirm?.addEventListener('click', async () => {
+  const saveSelection = async () => {
     overlay.style.display = 'none';
     const sel = folderList.querySelector('.selected');
     const folderId = sel?.dataset.folderId || null;
     const customTitle = document.getElementById('savePageTitleInput')?.value?.trim() || null;
     const linkId = sel?.dataset.linkId || null;
     await _onSavePage?.(folderId, customTitle, linkId);
-  }, { once: true });
+  };
+  newConfirm?.addEventListener('click', saveSelection, { once: true });
 
-  newCancel?.addEventListener('click', () => { overlay.style.display = 'none'; }, { once: true });
+  const cancel = () => { overlay.style.display = 'none'; };
+  overlay.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } };
+  newCancel?.addEventListener('click', cancel, { once: true });
+  titleInput.onkeydown = e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      titleInput.blur();
+      const first = folderList.querySelector('.selected') || folderList.querySelector('.sp-folder-item');
+      folderList.querySelector('.selected')?.classList.remove('selected');
+      first?.classList.add('selected');
+      folderList.focus();
+    }
+    else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+  };
+  folderList.onkeydown = e => {
+    const items = Array.from(folderList.querySelectorAll('.sp-folder-item'));
+    const focusedIndex = items.indexOf(document.activeElement);
+    const selectedIndex = items.indexOf(folderList.querySelector('.selected'));
+    if (e.key === 'Escape') { e.preventDefault(); cancel(); return; }
+    if (e.key === 'Enter') { e.preventDefault(); saveSelection(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const delta = e.key === 'ArrowDown' ? 1 : -1;
+      const current = focusedIndex < 0 ? Math.max(0, selectedIndex) : focusedIndex;
+      const next = Math.max(0, Math.min(items.length - 1, current + delta));
+      items[next]?.focus();
+      folderList.querySelector('.selected')?.classList.remove('selected');
+      items[next]?.classList.add('selected');
+    }
+  };
+}
+
+function _showSavedSessionsUI() {
+  const overlay = document.getElementById('savedSessionsOverlay');
+  if (!overlay) return;
+  _renderPopupSavedSessions();
+  overlay.onkeydown = e => {
+    if (e.key === 'Escape') { e.preventDefault(); overlay.style.display = 'none'; }
+  };
+  overlay.style.display = 'flex';
+}
+
+function _toggleSavedSessionsUI() {
+  const overlay = document.getElementById('savedSessionsOverlay');
+  if (!overlay) return;
+  if (overlay.style.display === 'flex') overlay.style.display = 'none';
+  else _showSavedSessionsUI();
+}
+
+function _renderPopupSavedSessions() {
+  const list = document.getElementById('popupSavedSessionsList');
+  if (!list) return;
+  list.replaceChildren();
+  if (!_savedTabs.length) {
+    const empty = document.createElement('div');
+    empty.className = 'popup-sessions-empty';
+    empty.textContent = t('noTabSessions');
+    list.appendChild(empty);
+    return;
+  }
+  for (const session of _savedTabs) {
+    const row = document.createElement('div');
+    row.className = 'popup-session-item';
+    const info = document.createElement('div');
+    info.className = 'popup-session-info';
+    const title = document.createElement('div');
+    title.className = 'popup-session-title';
+    title.textContent = session.title || t('tabSessionTitle', safeArray(session.tabs).length);
+    const meta = document.createElement('div');
+    meta.className = 'popup-session-meta';
+    meta.textContent = `${session.date || ''} · ${t('tabsCount', safeArray(session.tabs).length)}`;
+    info.append(title, meta);
+    const actions = document.createElement('div');
+    actions.className = 'popup-session-actions';
+    const restore = document.createElement('button');
+    restore.className = 'sp-cancel-btn';
+    restore.textContent = t('restore');
+    restore.title = t('restore');
+    restore.setAttribute('aria-label', restore.title);
+    restore.addEventListener('click', () => _onRestoreSession?.(session));
+    const remove = document.createElement('button');
+    remove.className = 'sp-cancel-btn popup-session-delete';
+    remove.textContent = '×';
+    remove.title = t('deleteSession');
+    remove.setAttribute('aria-label', remove.title);
+    remove.addEventListener('click', async () => {
+      const updated = await _onDeleteSession?.(session.id);
+      if (Array.isArray(updated)) updateSavedTabs(updated);
+    });
+    actions.append(restore, remove);
+    row.append(info, actions);
+    list.appendChild(row);
+  }
+}
+
+function _showSaveTabsUI(returnToSessions = false) {
+  const overlay = document.getElementById('saveTabsOverlay');
+  const input = document.getElementById('saveTabsNameInput');
+  if (!overlay || !input) return;
+  const now = new Date();
+  const pad = value => String(value).padStart(2, '0');
+  const stamp = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  input.value = t('sessionDefault', stamp);
+  overlay.style.display = 'flex';
+  input.focus();
+  input.select();
+
+  const confirm = document.getElementById('saveTabsConfirm');
+  const cancelBtn = document.getElementById('saveTabsCancelBtn');
+  const newConfirm = confirm?.cloneNode(true);
+  const newCancel = cancelBtn?.cloneNode(true);
+  confirm?.parentNode?.replaceChild(newConfirm, confirm);
+  cancelBtn?.parentNode?.replaceChild(newCancel, cancelBtn);
+  const close = () => { overlay.style.display = 'none'; };
+  overlay.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  const save = async () => {
+    const name = input.value.trim();
+    if (!name) { input.focus(); return; }
+    close();
+    const updated = await _onSaveTabs?.(name);
+    if (Array.isArray(updated)) updateSavedTabs(updated);
+    if (returnToSessions) _showSavedSessionsUI();
+  };
+  newConfirm?.addEventListener('click', save, { once: true });
+  newCancel?.addEventListener('click', close, { once: true });
+  input.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); save(); }
+    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+  };
 }
 
 function _handleTreeClick(e) {
@@ -626,95 +767,98 @@ function _handleTreeClick(e) {
   const { action, id, url } = actionEl.dataset;
   switch (action) {
     case 'toggle-folder': _toggleFolder(id); break;
-    case 'open-link':     _openLink(url, true); break;
-    case 'open-current':  _openLink(url, false); break;
-    case 'copy-url':      _copyUrl(url); break;
-    case 'open-all':      _openAll(id); break;
+    case 'quick-save':    _showSavePageUI(); break;
+    case 'open-link':     _openLink(url, 'active'); break;
+    case 'open-current':  _openLink(url, 'current'); break;
+    case 'copy-url':      _copyUrl(url, actionEl.closest('.link')); break;
   }
 }
 
 function _toggleFolder(id) {
   const folderEl = _treeEl.querySelector(`[data-folder-id="${id}"]`);
   if (!folderEl) return;
-
-  let wrap = null;
-  for (const child of folderEl.children) {
-    if (child.classList.contains('links')) { wrap = child; break; }
-  }
-  const arrow = folderEl.firstElementChild?.querySelector('.fold-toggle');
-
-  if (_collapsed.has(id)) {
-    _collapsed.delete(id);
-    if (wrap)  wrap.hidden = false;
-    if (arrow) arrow.innerHTML = IC.chevD;
-  } else {
-    _collapsed.add(id);
-    if (wrap)  wrap.hidden = true;
-    if (arrow) arrow.innerHTML = IC.chevR;
-  }
+  _setFolderCollapsed(folderEl, !_collapsed.has(id));
+  _syncNavigationAfterCollapse();
   _saveCollapsedD([..._collapsed]);
+}
+
+function _setFolderCollapsed(folderEl, collapsed) {
+  const id = folderEl.dataset.folderId;
+  const wrap = Array.from(folderEl.children).find(child => child.classList.contains('links'));
+  if (collapsed) _collapsed.add(id);
+  else _collapsed.delete(id);
+  if (wrap) wrap.hidden = collapsed;
+  const row = folderEl.querySelector(':scope > .folder-row');
+  row?.setAttribute('aria-expanded', String(!collapsed));
 }
 
 function _handleToggleAll() {
   const all = Array.from(_treeEl.querySelectorAll('[data-folder-id]'));
   if (!all.length) return;
 
-  let anyExpanded = false;
-  for (const f of all) {
-    let wrap = null;
-    for (const c of f.children) { if (c.classList.contains('links')) { wrap = c; break; } }
-    if (wrap && !wrap.hidden) { anyExpanded = true; break; }
-  }
-
-  for (const f of all) {
-    const id = f.dataset.folderId;
-    let wrap = null;
-    for (const c of f.children) { if (c.classList.contains('links')) { wrap = c; break; } }
-    const arrow = f.firstElementChild?.querySelector('.fold-toggle');
-    if (anyExpanded) {
-      _collapsed.add(id);
-      if (wrap) wrap.hidden = true;
-      if (arrow) arrow.innerHTML = IC.chevR;
-    } else {
-      _collapsed.delete(id);
-      if (wrap) wrap.hidden = false;
-      if (arrow) arrow.innerHTML = IC.chevD;
-    }
-  }
+  const anyExpanded = all.some(folder => {
+    const wrap = Array.from(folder.children).find(child => child.classList.contains('links'));
+    return wrap && !wrap.hidden;
+  });
+  for (const folder of all) _setFolderCollapsed(folder, anyExpanded);
+  _syncNavigationAfterCollapse();
   _saveCollapsedD([..._collapsed]);
 }
 
-function _openLink(url, newTab = true) {
-  if (!url) return;
-  if (newTab) {
-    try { chrome.tabs.create({ url }); } catch { window.open(url, '_blank'); }
-  } else {
-    try {
-      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        try {
-          if (tabs && tabs[0]) {
-            chrome.tabs.update(tabs[0].id, { url }, () => { window.close(); });
-          } else {
-            window.location.href = url;
-            window.close();
-          }
-        } catch {
-          window.close();
-        }
-      });
-    } catch {
-      window.close();
-    }
-  }
+function _syncNavigationAfterCollapse() {
+  const active = _navIndex >= 0 ? _navItems[_navIndex] : null;
+  active?.classList.remove('kb-focused');
+  _updateNavItems();
+  _navIndex = _navItems.indexOf(active);
+  if (_navIndex >= 0) active.classList.add('kb-focused');
 }
 
-function _copyUrl(url) {
-  const text = url || '';
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(text).catch(() => _fbCopy(text));
-  } else {
-    _fbCopy(text);
+function _openLink(url, target = 'active') {
+  if (!url) return;
+  if (target === 'current') {
+    try {
+      const update = chrome.tabs.update({ url });
+      update?.catch?.(() => { window.location.href = url; });
+    } catch { window.location.href = url; }
+    return;
   }
+  const active = target !== 'background';
+  try { chrome.tabs.create({ url, active }); }
+  catch { if (active) window.open(url, '_blank'); }
+}
+
+async function _copyUrl(url, row) {
+  if (!url) return;
+  let copied = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    } else {
+      copied = _fbCopy(url);
+    }
+  } catch {
+    copied = _fbCopy(url);
+  }
+  if (copied) _showCopyFeedback(row);
+}
+
+function _showCopyFeedback(row) {
+  const button = row?.querySelector('.link-actions [data-action="copy-url"]');
+  if (!button) return;
+  clearTimeout(_copyFeedbackTimers.get(button));
+  button.replaceChildren(createIcon(IC.check));
+  button.classList.add('copy-success');
+  button.title = t('copied');
+  button.setAttribute('aria-label', button.title);
+  _copyFeedbackTimers.set(button, setTimeout(() => {
+    if (!button.isConnected) return;
+    button.replaceChildren(createIcon(IC.copy));
+    button.classList.remove('copy-success');
+    button.title = t('copyUrl');
+    button.setAttribute('aria-label', button.title);
+    _copyFeedbackTimers.delete(button);
+  }, 3000));
 }
 
 function _fbCopy(text) {
@@ -723,35 +867,15 @@ function _fbCopy(text) {
   ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
   document.body.appendChild(ta);
   ta.select();
-  try { document.execCommand('copy'); } catch {}
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch {}
   ta.remove();
-}
-
-function _openAll(folderId) {
-  const node = findNode(_cachedTree, folderId);
-  if (!node) return;
-  const links = node.links;
-  if (!links || !links.length) { showToast(t('noLinks')); return; }
-  const valid = [];
-  for (let i = 0; i < links.length; i++) {
-    if (links[i]?.url) valid.push(links[i].url);
-  }
-  if (!valid.length) { showToast(t('noLinks')); return; }
-  if (valid.length > 6 && !confirm(`${t('openAll')}: ${valid.length}?`)) return;
-  for (let i = 0; i < valid.length; i++) _openLink(valid[i], true);
+  return copied;
 }
 
 function _updateNavItems() {
-  const directLinks = Array.from(_treeEl.children).filter(el => el.classList.contains('link'));
-  const folderLinks = Array.from(_treeEl.querySelectorAll('.links:not([hidden]) > .link'));
-  const subLinks    = Array.from(_treeEl.querySelectorAll('.sublinks-inline:not([hidden]) > .link'));
-
-  _navItems = Array.from(_treeEl.querySelectorAll(
-    '.link:not(.sublinks-inline .sublinks-inline .link)'
-  )).filter(el => {
-    const hiddenParent = el.closest('.links[hidden], .sublinks-inline[hidden]');
-    return !hiddenParent;
-  });
+  _navItems = Array.from(_treeEl.querySelectorAll('.link[data-link-id], .quick-save-item'))
+    .filter(el => !el.closest('[hidden]'));
 }
 
 function _setNavFocus(index) {
@@ -769,71 +893,13 @@ function _setNavFocus(index) {
 
 function _resetNav() { _navIndex = -1; _navItems = []; }
 
-function _drillInto(link) {
-  if (!link || !link.children || !link.children.length) return;
-  _drillStack.push(link);
-  _renderDrillView();
-}
-
-function _drillBack() {
-  if (!_drillStack.length) return;
-  _drillStack.pop();
-  if (_drillStack.length > 0) {
-    _renderDrillView();
-  } else {
-    _exitDrill();
-  }
-}
-
-function _exitDrill() {
-  _drillStack = [];
-  _doRender();
-  if (_searchEl) _searchEl.focus();
-}
-
-function _renderDrillView() {
-  const link = _drillStack[_drillStack.length - 1];
-  if (!link) return;
-
-  _treeEl.innerHTML = '';
-  _resetNav();
-
-  const bar = document.createElement('div');
-  bar.className = 'drill-bar';
-
-  const backBtn = document.createElement('button');
-  backBtn.className = 'drill-back-btn';
-  backBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>';
-  backBtn.title = 'Back (←)';
-  backBtn.addEventListener('click', (e) => { e.stopPropagation(); _drillBack(); });
-
-  const crumb = document.createElement('div');
-  crumb.className = 'drill-crumb';
-
-  const parts = _drillStack.map(l => l.title || l.url || '—');
-  crumb.textContent = parts.join(' › ');
-
-  bar.append(backBtn, crumb);
-  _treeEl.appendChild(bar);
-
-  const list = document.createElement('div');
-  list.className = 'drill-list';
-
-  for (const child of safeArray(link.children)) {
-    if (!child || (!child.url && !child.title)) continue;
-    const item = _renderLink(child);
-    list.appendChild(item);
-  }
-
-  _treeEl.appendChild(list);
-  _updateNavItems();
-}
-
 function _handleKeydown(e) {
+  if (Array.from(document.querySelectorAll('.sp-overlay')).some(overlay => overlay.style.display === 'flex')) return;
   const inSearch = document.activeElement === _searchEl;
 
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
+    _navActive = true;
     _updateNavItems();
     if (!_navItems.length) return;
     _setNavFocus(e.key === 'ArrowDown' ? _navIndex + 1 : _navIndex - 1);
@@ -841,44 +907,61 @@ function _handleKeydown(e) {
   }
 
   if (e.key === 'Enter') {
+    if (e.isComposing) return;
+    if (inSearch && _searchEl && _searchEl.value.trim() !== _query) {
+      _query = _searchEl.value.trim();
+      _doRender();
+    }
+    _updateNavItems();
+    if (_navIndex < 0 && _navItems.length) _setNavFocus(0);
     if (_navIndex >= 0 && _navItems[_navIndex]) {
       e.preventDefault();
-      if (e.shiftKey) {
-        _openLink(_navItems[_navIndex].dataset.url, false);
+      _navActive = true;
+      const selected = _navItems[_navIndex];
+      if (selected.classList.contains('quick-save-item')) {
+        _showSavePageUI();
+      } else if (e.shiftKey) {
+        _openLink(_navItems[_navIndex].dataset.url, 'current');
       } else {
-        _openLink(_navItems[_navIndex].dataset.url, true);
+        _openLink(_navItems[_navIndex].dataset.url, 'active');
       }
     }
     return;
   }
 
-  if (e.key === 'ArrowRight' && e.shiftKey) {
-    e.preventDefault();
-    if (_navIndex >= 0 && _navItems[_navIndex]) {
-      const linkId = _navItems[_navIndex].dataset.linkId;
-      if (linkId && _settings.nestedLinksEnabled) {
-        const link = findLinkDeep(_cachedTree, linkId);
-        if (link && link.children && link.children.length > 0) {
-          _drillInto(link);
-          return;
-        }
-      }
+  const copyShortcut = (e.ctrlKey || e.metaKey) && !e.altKey &&
+    (e.code === 'KeyC' || e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'с');
+  if (copyShortcut) {
+    const activeInput = document.activeElement;
+    const hasInputSelection = activeInput instanceof HTMLInputElement || activeInput instanceof HTMLTextAreaElement
+      ? activeInput.selectionStart !== activeInput.selectionEnd
+      : false;
+    if (hasInputSelection) return;
+    _updateNavItems();
+    const link = _navItems[_navIndex];
+    if (link?.dataset.url) {
+      e.preventDefault();
+      _copyUrl(link.dataset.url, link);
     }
     return;
   }
 
-  if (e.key === 'ArrowLeft' && e.shiftKey) {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    const editingSearch = inSearch && !!_searchEl.value && !_navActive;
+    if (editingSearch) return;
+    _updateNavItems();
+    if (_navIndex < 0 && _navItems.length) _setNavFocus(0);
+    const link = _navItems[_navIndex];
+    if (!link?.dataset.url) return;
     e.preventDefault();
-    if (_drillStack.length > 0) {
-      _drillBack();
-    }
+    _navActive = true;
+    _openLink(link.dataset.url, e.key === 'ArrowLeft' ? 'current' : 'background');
     return;
   }
 
   if (e.altKey && e.key.toLowerCase() === 'q') { e.preventDefault(); focusSearch(); return; }
 
   if (e.key === 'Escape') {
-    if (_drillStack.length > 0) { _exitDrill(); return; }
     if (inSearch && _searchEl) {
       _searchEl.value = '';
       _searchEl.blur();

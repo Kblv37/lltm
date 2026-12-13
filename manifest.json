@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "LLTM — Local Link Tree Manager",
-  "version": "3.8.0",
-  "description": "Local link tree manager with folders, search, drag-drop, and tab saving",
+  "name": "LLTM — Local Link Tree & Bookmarks Manager",
+  "version": "3.9.2",
+  "description": "Local link tree and bookmarks manager with folders, search, and tab saving",
   "icons": {
     "16": "icons/icon.png",
     "32": "icons/icon.png",
@@ -12,13 +12,7 @@
   "permissions": [
     "storage",
     "downloads",
-    "tabs",
-    "activeTab",
-    "windows",
-    "scripting"
-  ],
-  "host_permissions": [
-    "<all_urls>"
+    "tabs"
   ],
   "commands": {
     "open-search-popup": {
@@ -26,7 +20,7 @@
         "default": "Alt+Q",
         "mac": "Alt+Q"
       },
-      "description": "Open search window"
+      "description": "Open extension popup"
     }
   },
   "action": {

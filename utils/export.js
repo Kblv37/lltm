@@ -1,68 +1,87 @@
 import { uid, safeArray } from '../core/tree.js';
 import { DEFAULT_SETTINGS } from '../core/settings.js';
+import { t } from './i18n.js';
 
 export function hasExportableContent(tree) {
-    if (!Array.isArray(tree) || tree.length === 0) return false;
-    function check(nodes) {
-        return nodes.some(n => {
-            if (!n) return false;
-            if (safeArray(n.links).some(l => l?.url || l?.title)) return true;
-            return check(safeArray(n.children));
-        });
-    }
-    return check(tree);
+    return Array.isArray(tree) && tree.some(node => node && typeof node === 'object');
+}
+
+function _timestamp(prefix) {
+    const stamp = new Date().toISOString().replace(/[-:.]/g, '');
+    return `${prefix}-${stamp}`;
 }
 
 export function buildTxtContent(tree) {
-    const lines = ['=== LINK TREE EXPORT ===', `Date: ${new Date().toISOString().slice(0, 10)}`, ''];
-
-    function walkLinks(links, pad) {
+    const lines = [];
+    function walkLinks(links) {
         for (const link of links) {
-            lines.push(`${pad}  Title: ${link.title || ''}`);
-            lines.push(`${pad}  URL:   ${link.url || ''}`);
-            if (link.description) lines.push(`${pad}  Desc:  ${link.description}`);
-            lines.push(`${pad}  ---`);
-            if (link.children && link.children.length > 0) {
-                walkLinks(link.children, pad + '  ');
-            }
+            const title = (link.title || '').trim();
+            const url = (link.url || '').trim();
+            if (title) lines.push(`- ${title} | ${url}`);
+            else if (url) lines.push(`- ${url}`);
+            if (link.children?.length) walkLinks(link.children);
         }
     }
-
     function walk(nodes, depth) {
-        const pad = '  '.repeat(depth);
         for (const node of nodes) {
-            lines.push(`${pad}[Folder] ${node.title}`);
-            walkLinks(safeArray(node.links), pad);
+            lines.push(`${'#'.repeat(depth + 1)} ${node.title || ''}`);
+            walkLinks(safeArray(node.links));
             if (safeArray(node.children).length > 0) walk(node.children, depth + 1);
-            if (depth === 0) lines.push('');
         }
     }
     walk(tree, 0);
     return lines.join('\n');
 }
 
-export function exportTreeToTxt(tree, useUniqueName = true, onAlert) {
+export function exportTreeToTxt(tree, onAlert) {
     if (!hasExportableContent(tree)) {
-        const msg = 'Nothing to export: tree is empty or contains no links.';
+        const msg = t('noExport');
         if (onAlert) onAlert(msg); else alert(msg);
         return;
     }
     const blob = new Blob([buildTxtContent(tree)], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
-    const today = new Date().toISOString().slice(0, 10);
     chrome.downloads.download({
         url,
-        filename:       `LLTM-links-${today}.txt`,
-        conflictAction: useUniqueName ? 'uniquify' : 'overwrite',
+        filename:       `${_timestamp('LLTM-links')}.txt`,
+        conflictAction: 'uniquify',
         saveAs: false
     });
     setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 export function parseTxtToTree(text) {
+    if (/^\s*#+\s/m.test(text) || /^\s*-\s+/m.test(text)) return parseCompactFormat(text);
     if (text.includes('[Folder]')) return parseNewFormat(text);
     if (text.includes('Папка:')) return parseLegacyFormat(text);
     return parseOldFormat(text);
+}
+
+function parseCompactFormat(text) {
+    const root = [];
+    const stack = [];
+    for (const rawLine of text.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        const heading = line.match(/^(#{1,})\s*(.*?)\s*$/);
+        if (heading) {
+            const depth = heading[1].length - 1;
+            const node = { id: uid(), type: 'folder', title: heading[2], children: [], links: [] };
+            while (stack.length > depth) stack.pop();
+            if (depth === 0) root.push(node);
+            else if (stack[depth - 1]) stack[depth - 1].children.push(node);
+            else root.push(node);
+            stack[depth] = node;
+            continue;
+        }
+        const bullet = line.match(/^-\s+(.+)$/);
+        if (!bullet || !stack.length) continue;
+        const value = bullet[1].trim();
+        const sep = value.indexOf(' | ');
+        const title = sep < 0 ? '' : value.slice(0, sep).trim();
+        const url = (sep < 0 ? value : value.slice(sep + 3)).trim();
+        if (url) stack[stack.length - 1].links.push({ id: uid(), title, url, description: '' });
+    }
+    return root;
 }
 
 function parseNewFormat(text) {
@@ -223,8 +242,7 @@ export function parseSettingsTxt(text) {
 export function exportSettingsTxt(settings) {
     const blob = new Blob([buildSettingsTxt(settings)], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
-    const today = new Date().toISOString().slice(0, 10);
-    chrome.downloads.download({ url, filename: `LLTM-prefs-${today}.txt`, conflictAction: 'uniquify', saveAs: false });
+    chrome.downloads.download({ url, filename: `${_timestamp('LLTM-prefs')}.txt`, conflictAction: 'uniquify', saveAs: false });
     setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
@@ -250,13 +268,11 @@ export function exportTabSessionsTxt(sessions, onAlert) {
     }
     const blob = new Blob([buildTabSessionsTxt(sessions)], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
-    const today = new Date().toISOString().slice(0, 10);
-    chrome.downloads.download({ url, filename: `LLTM-sessions-${today}.txt`, conflictAction: 'uniquify', saveAs: false });
+    chrome.downloads.download({ url, filename: `${_timestamp('LLTM-sessions')}.txt`, conflictAction: 'uniquify', saveAs: false });
     setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 export function exportAllData(tree, settings, sessions) {
-    const today = new Date().toISOString().slice(0, 10);
     const parts = [];
 
     parts.push('[SETTINGS]');
@@ -278,7 +294,7 @@ export function exportAllData(tree, settings, sessions) {
     const url = URL.createObjectURL(blob);
     chrome.downloads.download({
         url,
-        filename: `LLTM-${today}.txt`,
+        filename: `${_timestamp('LLTM')}.txt`,
         conflictAction: 'uniquify',
         saveAs: false
     });

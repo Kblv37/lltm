@@ -1,38 +1,18 @@
-import { uid, safeArray, clone, filterTree, filterTreeDeep, findParentAndIndex, findLinkParent, swap, findLinkDeep } from '../core/tree.js';
+import { uid, safeArray, clone, filterTree, filterTreeDeep, findParentAndIndex, findLinkParent, swap } from '../core/tree.js';
 import { debounce } from '../utils/debounce.js';
 import { t } from '../utils/i18n.js';
+import { createIcon } from '../utils/icons.js';
 
 const $ = id => document.getElementById(id);
 
-const IC = {
-  folder:   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
-  up:       '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="18 15 12 9 6 15"/></svg>',
-  down:     '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>',
-  cut:      '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>',
-  paste:    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>',
-  addF:     '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>',
-  addL:     '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="10" y1="20" x2="14" y2="20"/></svg>',
-  trash:    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
-  drag:     '<svg width="8" height="14" viewBox="0 0 8 14" fill="currentColor"><circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/></svg>',
-  restore:  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>',
-  addSub:   '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="10" y1="20" x2="14" y2="20"/><line x1="3" y1="12" x2="7" y2="12"/></svg>'
-};
-
-const _svgCache = new Map();
-function svgEl(s) {
-  if (!_svgCache.has(s)) {
-    const d = document.createElement('div');
-    d.innerHTML = s;
-    _svgCache.set(s, d.firstElementChild);
-  }
-  return _svgCache.get(s).cloneNode(true);
-}
+const IC = { folder: "folder", up: "chevron-up", down: "chevron-down", cut: "scissors", paste: "clipboard", addF: "folder-plus", addL: "link-plus", trash: "trash", drag: "grip", restore: "rotate", addSub: "link-plus" };
 
 function mkBtn(svgStr, title_, cls, handler) {
   const b = document.createElement('button');
   b.className = cls || 'icon-btn-sm';
   b.title = title_;
-  b.appendChild(svgEl(svgStr));
+  b.setAttribute('aria-label', title_);
+  b.appendChild(createIcon(svgStr));
   b.addEventListener('click', e => { e.stopPropagation(); handler(); });
   return b;
 }
@@ -44,6 +24,8 @@ let _movingNode   = null;
 let _movingLink   = null;
 let _unsaved      = false;
 let _autosaveTimer= null;
+let _autosaveEnabled = false;
+let _autosaveSaveFn = null;
 let _dragData     = null;
 
 export function mount(container, state) {
@@ -77,7 +59,9 @@ export function renderTree(tree, query) {
 
     const addFolderBtn = document.createElement('button');
     addFolderBtn.className = 'empty-btn';
-    addFolderBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>`;
+    addFolderBtn.title = t('addFolderBtn');
+    addFolderBtn.setAttribute('aria-label', addFolderBtn.title);
+    addFolderBtn.appendChild(createIcon(IC.addF));
     addFolderBtn.appendChild(document.createTextNode(t('addFolderBtn')));
     addFolderBtn.addEventListener('click', () => {
       _currentTree = safeArray(_currentTree);
@@ -121,12 +105,27 @@ export function setUnsaved(flag) {
   _unsaved = !!flag;
   const el = $('unsavedIndicator');
   if (el) el.style.display = _unsaved ? 'inline-flex' : 'none';
+  if (_unsaved) _scheduleAutosave();
+  else { clearTimeout(_autosaveTimer); _autosaveTimer = null; }
 }
 
 export function setupAutosave(enabled, saveFn) {
-  clearInterval(_autosaveTimer); _autosaveTimer = null;
-  if (!enabled) return;
-  _autosaveTimer = setInterval(() => { if (!_unsaved) return; saveFn(); }, 30000);
+  clearTimeout(_autosaveTimer);
+  _autosaveTimer = null;
+  _autosaveEnabled = !!enabled;
+  _autosaveSaveFn = saveFn;
+  if (_unsaved) _scheduleAutosave();
+}
+
+function _scheduleAutosave() {
+  clearTimeout(_autosaveTimer);
+  _autosaveTimer = null;
+  if (!_autosaveEnabled || typeof _autosaveSaveFn !== 'function') return;
+  _autosaveTimer = setTimeout(async () => {
+    _autosaveTimer = null;
+    if (!_unsaved) return;
+    try { await _autosaveSaveFn(); } catch (error) { console.error('[autosave] failed:', error); }
+  }, 400);
 }
 
 export function getCurrentTree() { return _currentTree; }
@@ -151,22 +150,25 @@ function _createNodeRow(node) {
   const row = document.createElement('div');
   row.className = 'node-row';
 
-  const dh = document.createElement('span');
+  const dh = document.createElement('button');
+  dh.type = 'button';
   dh.className = 'drag-handle';
-  dh.appendChild(svgEl(IC.drag));
+  dh.title = t('dragHandle');
+  dh.setAttribute('aria-label', t('dragHandle'));
+  dh.appendChild(createIcon(IC.drag));
 
   const icon = document.createElement('span');
   icon.className = 'node-icon';
-  icon.appendChild(svgEl(IC.folder));
+  icon.appendChild(createIcon(IC.folder));
 
   const title = document.createElement('input');
   title.className = 'title-input';
   title.value = node.title || '';
   title.placeholder = t('folderName');
-  title.addEventListener('input', debounce(() => {
+  title.addEventListener('input', () => {
     const loc = findParentAndIndex(_currentTree, node.id);
     if (loc) { loc.parentArray[loc.index].title = title.value; setUnsaved(true); }
-  }, 200));
+  });
 
   const actions = document.createElement('div');
   actions.className = 'node-actions';
@@ -207,7 +209,8 @@ function _createNodeRow(node) {
     }),
     (() => {
       const b=document.createElement('button'); b.className='icon-btn-sm icon-btn-danger'; b.title=t('deleteFolder2');
-      b.appendChild(svgEl(IC.trash));
+      b.setAttribute('aria-label', b.title);
+      b.appendChild(createIcon(IC.trash));
       b.addEventListener('click', e => {
         e.stopPropagation();
         if (!confirm(t('deleteFolder'))) return;
@@ -254,9 +257,12 @@ function _createLinkRow(link, depth = 0) {
   row.dataset.linkId = link.id;
   if (depth > 0) row.style.marginLeft = `${depth * 20}px`;
 
-  const dh = document.createElement('span');
+  const dh = document.createElement('button');
+  dh.type = 'button';
   dh.className = 'drag-handle';
-  dh.appendChild(svgEl(IC.drag));
+  dh.title = t('dragHandle');
+  dh.setAttribute('aria-label', t('dragHandle'));
+  dh.appendChild(createIcon(IC.drag));
 
   const fields = document.createElement('div');
   fields.className = 'link-fields';
@@ -265,22 +271,22 @@ function _createLinkRow(link, depth = 0) {
   ti.className = 'link-title';
   ti.placeholder = t('titlePlaceholder');
   ti.value = link.title || '';
-  ti.addEventListener('input', debounce(() => { link.title=ti.value; setUnsaved(true); }, 200));
+  ti.addEventListener('input', () => { link.title=ti.value; setUnsaved(true); });
 
   const ui = document.createElement('input');
   ui.className = 'link-url';
   ui.placeholder = t('urlPlaceholder');
   ui.value = link.url || '';
   ui.classList.toggle('invalid', !!link.url && !_isValidUrl(link.url));
-  ui.addEventListener('input', debounce(() => {
+  ui.addEventListener('input', () => {
     link.url=ui.value; ui.classList.toggle('invalid', !!ui.value && !_isValidUrl(ui.value)); setUnsaved(true);
-  }, 200));
+  });
 
   const di = document.createElement('input');
   di.className = 'link-desc';
   di.placeholder = t('descPlaceholder');
   di.value = link.description || '';
-  di.addEventListener('input', debounce(() => { link.description=di.value; setUnsaved(true); }, 200));
+  di.addEventListener('input', () => { link.description=di.value; setUnsaved(true); });
 
   fields.append(ti, ui, di);
 
@@ -289,8 +295,9 @@ function _createLinkRow(link, depth = 0) {
 
   const addSubBtn = document.createElement('button');
   addSubBtn.className = 'icon-btn-sm';
-  addSubBtn.title = t('addSubLink') || 'Add sub-link';
-  addSubBtn.appendChild(svgEl(IC.addSub));
+  addSubBtn.title = t('addSubLink');
+  addSubBtn.setAttribute('aria-label', addSubBtn.title);
+  addSubBtn.appendChild(createIcon(IC.addSub));
   addSubBtn.addEventListener('click', e => {
     e.stopPropagation();
     link.children = safeArray(link.children);
@@ -316,7 +323,8 @@ function _createLinkRow(link, depth = 0) {
     }),
     (() => {
       const b=document.createElement('button'); b.className='icon-btn-sm icon-btn-danger'; b.title=t('deleteLink');
-      b.appendChild(svgEl(IC.trash));
+      b.setAttribute('aria-label', b.title);
+      b.appendChild(createIcon(IC.trash));
       b.addEventListener('click', e => {
         e.stopPropagation();
         const p = _findLinkInTree(_currentTree, link.id); if(!p) return;
@@ -351,16 +359,19 @@ function _clearDropLines() {
 }
 
 function _wireDrag(el, type, id) {
-  el.draggable = true;
-  el.addEventListener('dragstart', e => {
+  const handle = el.querySelector('.drag-handle');
+  if (handle) handle.draggable = true;
+  handle?.addEventListener('dragstart', e => {
     _dragData = { type, id };
     e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', `${type}:${id}`);
     el.classList.add('dragging');
-    if (type === 'link') e.stopPropagation();
+    e.stopPropagation();
   });
-  el.addEventListener('dragend', () => {
+  handle?.addEventListener('dragend', e => {
     el.classList.remove('dragging');
     _clearDropLines();
+    e.stopPropagation();
   });
   el.addEventListener('dragover', e => {
     if (!_dragData) return;
@@ -375,7 +386,7 @@ function _wireDrag(el, type, id) {
     e.preventDefault();
     e.stopPropagation();
     _clearDropLines();
-    if (!_dragData || _dragData.id === id) return;
+    if (!_dragData || _dragData.id === id) { _dragData = null; return; }
     _applyDrop(_dragData, { type, id });
     _dragData = null;
   });
@@ -383,30 +394,42 @@ function _wireDrag(el, type, id) {
 
 function _applyDrop(src, target) {
   if (src.type === 'folder' && target.type === 'folder') {
-    const s = findParentAndIndex(_currentTree, src.id);
-    const t2 = findParentAndIndex(_currentTree, target.id);
-    if (!s || !t2) return;
-    const item = s.parentArray.splice(s.index, 1)[0];
-    const ni = t2.parentArray.findIndex(n => n.id === target.id);
-    t2.parentArray.splice(ni < 0 ? 0 : ni, 0, item);
-
+    const source = findParentAndIndex(_currentTree, src.id);
+    const destination = findParentAndIndex(_currentTree, target.id);
+    if (!source || !destination) return;
+    const item = source.parentArray[source.index];
+    const containsTarget = (folders, targetId) => folders.some(folder =>
+      folder?.id === targetId || containsTarget(safeArray(folder?.children), targetId));
+    if (containsTarget([item], target.id)) return;
+    source.parentArray.splice(source.index, 1);
+    const targetLocation = findParentAndIndex(_currentTree, target.id);
+    if (!targetLocation) return;
+    const targetIndex = targetLocation.parentArray.findIndex(folder => folder.id === target.id);
+    targetLocation.parentArray.splice(targetIndex, 0, item);
   } else if (src.type === 'link' && target.type === 'link') {
-    const s = _findLinkInTree(_currentTree, src.id);
-    const t2 = _findLinkInTree(_currentTree, target.id);
-    if (!s || !t2) return;
-    const item = s.parentArray.splice(s.index, 1)[0];
-    const ni = t2.parentArray.findIndex(l => l.id === target.id);
-    t2.parentArray.splice(ni < 0 ? 0 : ni, 0, item);
-
+    const source = _findLinkInTree(_currentTree, src.id);
+    const destination = _findLinkInTree(_currentTree, target.id);
+    if (!source || !destination) return;
+    const item = source.parentArray[source.index];
+    const containsTarget = (links, targetId) => links.some(link =>
+      link?.id === targetId || containsTarget(safeArray(link?.children), targetId));
+    if (containsTarget([item], target.id)) return;
+    source.parentArray.splice(source.index, 1);
+    const targetLocation = _findLinkInTree(_currentTree, target.id);
+    if (!targetLocation) return;
+    const targetIndex = targetLocation.parentArray.findIndex(link => link.id === target.id);
+    targetLocation.parentArray.splice(targetIndex, 0, item);
   } else if (src.type === 'link' && target.type === 'folder') {
-    const s = _findLinkInTree(_currentTree, src.id);
-    const t2 = findParentAndIndex(_currentTree, target.id);
-    if (!s || !t2) return;
-    const item = s.parentArray.splice(s.index, 1)[0];
-    t2.parentArray[t2.index].links = safeArray(t2.parentArray[t2.index].links);
-    t2.parentArray[t2.index].links.push(item);
+    const source = _findLinkInTree(_currentTree, src.id);
+    const destination = findParentAndIndex(_currentTree, target.id);
+    if (!source || !destination) return;
+    const [item] = source.parentArray.splice(source.index, 1);
+    const folder = destination.parentArray[destination.index];
+    folder.links = safeArray(folder.links);
+    folder.links.push(item);
+  } else {
+    return;
   }
-
   setUnsaved(true);
   renderTree(_currentTree);
 }
@@ -452,7 +475,7 @@ function _wireToolbar(state) {
 
   $('saveBtn')?.addEventListener('click', () => state.onSave());
   $('cancelBtn')?.addEventListener('click', () => state.onCancel());
-  $('exportBtn')?.addEventListener('click', () => state.onExport($('exportUnique')?.checked ?? true));
+  $('exportBtn')?.addEventListener('click', () => state.onExport());
   $('importFile')?.addEventListener('change', e => {
     const f = e.target.files?.[0];
     if (!f) return;
@@ -475,15 +498,8 @@ function _wireSettings(state) {
   syncCheckbox('settingAutosave', !!s.autosave);
   syncCheckbox('settingFavicons', s.showFavicons !== false);
   syncCheckbox('settingSaveTabs', !!s.saveTabs);
+  syncCheckbox('settingCloudSync', !!s.cloudSyncEnabled);
   syncCheckbox('settingLayout', s.layoutCorrection !== false);
-  syncCheckbox('settingNestedLinks', !!s.nestedLinksEnabled);
-  syncCheckbox('settingNestedLinksSearch', !!s.nestedLinksSearch);
-
-  const altQSelect = $('settingAltQMode');
-  if (altQSelect) {
-    altQSelect.value = s.altQMode || 'popup';
-    altQSelect.addEventListener('change', e => state.onSettingChange('altQMode', e.target.value));
-  }
 
   const themeSelect = $('settingTheme');
   if (themeSelect) {
@@ -532,8 +548,6 @@ function _wireSettings(state) {
   $('settingFavicons')?.addEventListener('change', e => state.onSettingChange('showFavicons', e.target.checked));
   $('settingSaveTabs')?.addEventListener('change', e => state.onSettingChange('saveTabs', e.target.checked));
   $('settingLayout')?.addEventListener('change', e => state.onSettingChange('layoutCorrection', e.target.checked));
-  $('settingNestedLinks')?.addEventListener('change', e => state.onSettingChange('nestedLinksEnabled', e.target.checked));
-  $('settingNestedLinksSearch')?.addEventListener('change', e => state.onSettingChange('nestedLinksSearch', e.target.checked));
 
   $('exportSettings')?.addEventListener('click', () => state.onExportSettings?.());
   $('importSettings')?.addEventListener('change', e => {
@@ -577,11 +591,11 @@ export function renderSavedTabsPanel(sessions, onRestore, onDelete, onExport) {
 
     const title = document.createElement('span');
     title.className = 'tab-session-title';
-    title.textContent = `${session.title} · ${t('tabsCount', session.tabs.length)}`;
+    title.textContent = session.title || t('tabSessionTitle', session.tabs.length);
 
     const date = document.createElement('span');
     date.className = 'tab-session-date';
-    date.textContent = session.date;
+    date.textContent = `${session.date} · ${t('tabsCount', session.tabs.length)}`;
 
     const btns = document.createElement('div');
     btns.className = 'tab-session-btns';
@@ -589,16 +603,22 @@ export function renderSavedTabsPanel(sessions, onRestore, onDelete, onExport) {
     const restoreBtn = document.createElement('button');
     restoreBtn.className = 'btn btn-sm';
     restoreBtn.textContent = t('restore');
+    restoreBtn.title = t('restore');
+    restoreBtn.setAttribute('aria-label', restoreBtn.title);
     restoreBtn.addEventListener('click', () => onRestore(session));
 
     const delBtn = document.createElement('button');
     delBtn.className = 'btn btn-sm btn-danger-sm';
     delBtn.textContent = '×';
     delBtn.title = t('deleteSession');
+    delBtn.setAttribute('aria-label', delBtn.title);
     delBtn.addEventListener('click', () => onDelete(session.id));
 
     btns.append(restoreBtn, delBtn);
-    header.append(title, date, btns);
+    const info = document.createElement('div');
+    info.className = 'tab-session-info';
+    info.append(title, date);
+    header.append(info, btns);
     item.appendChild(header);
 
     const tabList = document.createElement('div');
@@ -624,6 +644,8 @@ export function renderSavedTabsPanel(sessions, onRestore, onDelete, onExport) {
     exportBtn.className = 'btn btn-sm';
     exportBtn.style.marginTop = '8px';
     exportBtn.textContent = t('exportTabsTxt');
+    exportBtn.title = t('exportTabsTxt');
+    exportBtn.setAttribute('aria-label', exportBtn.title);
     exportBtn.addEventListener('click', onExport);
     panel.appendChild(exportBtn);
   }
