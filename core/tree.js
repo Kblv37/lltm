@@ -11,8 +11,9 @@ export function clone(obj) {
 }
 
 export function rootFirstNodes(nodes) {
-    const items = safeArray(nodes);
-    return [...items.filter(node => node?.__isRoot), ...items.filter(node => !node?.__isRoot)];
+    // Keep the model order. The popup renders in this order, so navigation can
+    // follow the same top-to-bottom order without special-casing root sections.
+    return safeArray(nodes);
 }
 
 export function normalizeLink(l) {
@@ -29,21 +30,34 @@ export function normalizeLink(l) {
     return result;
 }
 
-export function normalizeNode(node) {
+export function normalizeNode(node, isTopLevel = false) {
     if (!node || node.type !== 'folder') return null;
     const result = {
         id:       typeof node.id    === 'string' && node.id    ? node.id    : uid(),
         type:     'folder',
         title:    typeof node.title === 'string' ? node.title : '',
-        children: safeArray(node.children).map(normalizeNode).filter(Boolean),
+        children: safeArray(node.children).map(child => normalizeNode(child, false)).filter(Boolean),
         links:    safeArray(node.links).map(normalizeLink).filter(Boolean)
     };
-    if (node.__isRoot) result.__isRoot = true;
+    if (node.__isRoot === true || (isTopLevel && result.title.trim().toUpperCase() === '__ROOT__')) result.__isRoot = true;
     return result;
 }
 
 export function normalizeTree(data) {
-    return rootFirstNodes(safeArray(data).map(normalizeNode).filter(Boolean));
+    return rootFirstNodes(safeArray(data).map(node => normalizeNode(node, true)).filter(Boolean));
+}
+
+export function hasReservedRegularFolderName(nodes) {
+    function visit(items, isTopLevel) {
+        for (const node of safeArray(items)) {
+            if (!node || node.type !== 'folder') continue;
+            const isRootMarker = isTopLevel && node.__isRoot === true;
+            if (!isRootMarker && typeof node.title === 'string' && node.title.trim().toUpperCase() === '__ROOT__') return true;
+            if (visit(node.children, false)) return true;
+        }
+        return false;
+    }
+    return visit(nodes, true);
 }
 
 export function filterTree(list, query) {

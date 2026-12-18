@@ -78,7 +78,8 @@ export function renderTree(tree, query) {
   const toRender = _currentQuery.trim() ? filterTreeDeep(tree, _currentQuery) : tree;
   const frag = document.createDocumentFragment();
 
-  const rootFolder = toRender.find(n => n.__isRoot);
+  const isReservedRoot = n => n?.__isRoot || n?.title?.trim?.().toUpperCase() === '__ROOT__';
+  const rootFolder = toRender.find(isReservedRoot);
   if (rootFolder && safeArray(rootFolder.links).length > 0) {
     const section = document.createElement('div');
     section.className = 'root-links-section';
@@ -95,7 +96,7 @@ export function renderTree(tree, query) {
   }
 
   for (const n of safeArray(toRender)) {
-    if (n.__isRoot) continue;
+    if (isReservedRoot(n)) continue;
     _renderNode(n, frag);
   }
   root.appendChild(frag);
@@ -165,7 +166,14 @@ function _createNodeRow(node) {
   title.className = 'title-input';
   title.value = node.title || '';
   title.placeholder = t('folderName');
+  let lastValidTitle = title.value;
   title.addEventListener('input', () => {
+    if (title.value.trim().toUpperCase() === '__ROOT__') {
+      title.value = lastValidTitle;
+      _state?.onValidationError?.(t('reservedRootFolderName'));
+      return;
+    }
+    lastValidTitle = title.value;
     const loc = findParentAndIndex(_currentTree, node.id);
     if (loc) { loc.parentArray[loc.index].title = title.value; setUnsaved(true); }
   });
@@ -496,6 +504,7 @@ function _wireSettings(state) {
   };
   syncCheckbox('settingCompact', !!s.compactMode);
   syncCheckbox('settingAutosave', !!s.autosave);
+  syncCheckbox('settingKeepPopupOpenAfterSave', !!s.keepPopupOpenAfterSave);
   syncCheckbox('settingFavicons', s.showFavicons !== false);
   syncCheckbox('settingSaveTabs', !!s.saveTabs);
   syncCheckbox('settingCloudSync', !!s.cloudSyncEnabled);
@@ -545,6 +554,7 @@ function _wireSettings(state) {
 
   $('settingCompact')?.addEventListener('change', e => state.onSettingChange('compactMode', e.target.checked));
   $('settingAutosave')?.addEventListener('change', e => state.onSettingChange('autosave', e.target.checked));
+  $('settingKeepPopupOpenAfterSave')?.addEventListener('change', e => state.onSettingChange('keepPopupOpenAfterSave', e.target.checked));
   $('settingFavicons')?.addEventListener('change', e => state.onSettingChange('showFavicons', e.target.checked));
   $('settingSaveTabs')?.addEventListener('change', e => state.onSettingChange('saveTabs', e.target.checked));
   $('settingLayout')?.addEventListener('change', e => state.onSettingChange('layoutCorrection', e.target.checked));

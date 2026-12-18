@@ -80,7 +80,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 })(updatedTree);
             } else {
                 if (!updatedTree.length) {
-                    updatedTree.push({ id: uid(), type: 'folder', title: t('savedPagesFolder'), children: [], links: [newLink] });
+                    const folderTitle = t('savedPagesFolder');
+                    if (folderTitle.trim().toUpperCase() === '__ROOT__') {
+                        showToast(t('reservedRootFolderName'));
+                        return false;
+                    }
+                    updatedTree.push({ id: uid(), type: 'folder', title: folderTitle, children: [], links: [newLink] });
                 } else {
                     (updatedTree[0].links = updatedTree[0].links || []).push(newLink);
                 }

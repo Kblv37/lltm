@@ -1,6 +1,6 @@
 import { loadAll, saveTree, saveSettings, loadBackup, saveSavedTabs, getCachedSavedTabs, removeDuplicateSavedSessions, syncNow, getSyncStatus, getCloudSyncSnapshot, restoreCloudSyncSnapshot } from './storage/storage.js';
 import { applySettingsToDOM, mergeSettings } from './core/settings.js';
-import { normalizeTree, clone, removeEmptyFolders } from './core/tree.js';
+import { normalizeTree, clone, removeEmptyFolders, hasReservedRegularFolderName } from './core/tree.js';
 import { mount, renderTree, setUnsaved, setupAutosave, getCurrentTree, isUnsaved, renderSavedTabsPanel } from './ui/options-ui.js';
 import { exportTreeToTxt, exportSettingsTxt, parseTxtToTree, parseSettingsTxt, exportTabSessionsTxt, exportAllData, importAllData } from './utils/export.js';
 import { configureFavicons, loadFaviconCache } from './utils/favicon.js';
@@ -300,6 +300,7 @@ import { hydrateIcons } from './utils/icons.js';
         const sync = (id, val) => { const el = document.getElementById(id); if (el) el.checked = val; };
         sync('settingCompact',  !!s.compactMode);
         sync('settingAutosave', !!s.autosave);
+        sync('settingKeepPopupOpenAfterSave', !!s.keepPopupOpenAfterSave);
         sync('settingFavicons', s.showFavicons !== false);
         sync('settingSaveTabs', !!s.saveTabs);
         sync('settingCloudSync', !!s.cloudSyncEnabled);
@@ -395,6 +396,7 @@ import { hydrateIcons } from './utils/icons.js';
         settings: currentSettings,
 
         onSave: handleSave,
+        onValidationError: _showToast,
 
         onCancel: () => {
             if (!isUnsaved()) return;
@@ -411,6 +413,7 @@ import { hydrateIcons } from './utils/icons.js';
                 try {
                     const imported = parseTxtToTree(reader.result);
                     if (!imported || imported.length === 0) { alert(t('fileNoData')); return; }
+                    if (hasReservedRegularFolderName(imported)) { _showToast(t('reservedRootFolderName')); return; }
                     renderTree(imported);
                     setUnsaved(true);
                 } catch { alert(t('fileError')); }

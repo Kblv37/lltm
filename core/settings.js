@@ -12,7 +12,8 @@ export const DEFAULT_SETTINGS = {
     layoutCorrection:   true,
     nestedLinksEnabled: true,
     nestedLinksSearch:  true,
-    cloudSyncEnabled:   false
+    cloudSyncEnabled:   false,
+    keepPopupOpenAfterSave: false
 };
 
 export function mergeSettings(saved) {
@@ -30,7 +31,8 @@ export function mergeSettings(saved) {
         layoutCorrection:   typeof s.layoutCorrection === 'boolean' ? s.layoutCorrection : DEFAULT_SETTINGS.layoutCorrection,
         nestedLinksEnabled: true,
         nestedLinksSearch:  true,
-        cloudSyncEnabled:   typeof s.cloudSyncEnabled === 'boolean' ? s.cloudSyncEnabled : DEFAULT_SETTINGS.cloudSyncEnabled
+        cloudSyncEnabled:   typeof s.cloudSyncEnabled === 'boolean' ? s.cloudSyncEnabled : DEFAULT_SETTINGS.cloudSyncEnabled,
+        keepPopupOpenAfterSave: typeof s.keepPopupOpenAfterSave === 'boolean' ? s.keepPopupOpenAfterSave : DEFAULT_SETTINGS.keepPopupOpenAfterSave
     };
 }
 

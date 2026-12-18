@@ -17,6 +17,7 @@ let _cachedTree       = [];
 let _query            = '';
 let _layoutCorrection = true;
 let _onSavePage       = null;
+let _keepPopupOpenAfterSave = false;
 let _onSaveTabs       = null;
 let _onRestoreSession = null;
 let _onDeleteSession  = null;
@@ -60,6 +61,7 @@ export function mount(container, state) {
     _collapsed        = state.collapsed instanceof Set ? state.collapsed : new Set(state.collapsed);
     _layoutCorrection = (state.settings || {}).layoutCorrection !== false;
     _onSavePage       = state.onSavePage;
+    _keepPopupOpenAfterSave = !!(state.settings || {}).keepPopupOpenAfterSave;
     _onSaveTabs       = state.onSaveTabs;
     _onRestoreSession = state.onRestoreSession;
     _onDeleteSession  = state.onDeleteSession;
@@ -74,6 +76,7 @@ export function mount(container, state) {
   _cachedTree       = state.tree;
   _layoutCorrection = (state.settings || {}).layoutCorrection !== false;
   _onSavePage       = state.onSavePage;
+  _keepPopupOpenAfterSave = !!(state.settings || {}).keepPopupOpenAfterSave;
   _onSaveTabs       = state.onSaveTabs;
   _onRestoreSession = state.onRestoreSession;
   _onDeleteSession  = state.onDeleteSession;
@@ -144,7 +147,7 @@ export function renderTree(list, query, collapsed) {
 }
 
 function _renderNodeForPopup(node, container) {
-  if (node?.__isRoot) {
+  if (node?.__isRoot || node?.title?.trim?.().toUpperCase() === '__ROOT__') {
     for (const link of safeArray(node.links)) {
       if (link && (link.url || link.title)) container.appendChild(_renderLink(link));
     }
@@ -348,7 +351,7 @@ function _renderDeepResult(item) {
 }
 
 function _renderNode(node, container) {
-  if (!node) return;
+  if (!node || node.__isRoot) return;
 
   const folder = document.createElement('div');
   folder.className = 'folder';
@@ -544,7 +547,7 @@ function _showSavePageUI() {
     if (!nodes) return;
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
-      if (!n || n.__isRoot) continue;
+      if (!n || n.__isRoot || n.title?.trim?.().toUpperCase() === '__ROOT__') continue;
       const item = document.createElement('div');
       item.className = 'sp-folder-item';
       item.tabIndex = -1;
@@ -577,7 +580,7 @@ function _showSavePageUI() {
 
   function addLinkItems(nodes) {
     for (const n of safeArray(nodes)) {
-      if (!n || n.__isRoot) continue;
+      if (!n || n.__isRoot || n.title?.trim?.().toUpperCase() === '__ROOT__') continue;
       for (const l of safeArray(n.links)) {
         if (!l || (!l.url && !l.title)) continue;
         const item = document.createElement('div');
@@ -632,8 +635,14 @@ function _showSavePageUI() {
     const folderId = sel?.dataset.folderId || null;
     const customTitle = document.getElementById('savePageTitleInput')?.value?.trim() || null;
     const linkId = sel?.dataset.linkId || null;
+    let saved = false;
     try {
-      await _onSavePage?.(folderId, customTitle, linkId);
+      saved = await _onSavePage?.(folderId, customTitle, linkId);
+      if (saved) {
+        if (_searchEl) _searchEl.value = '';
+        _query = '';
+        _doRender();
+      }
     } catch (error) {
       console.warn('[popup] page save failed:', error);
       showToast(t('saveFailed'));
@@ -645,7 +654,8 @@ function _showSavePageUI() {
       if (newConfirm) newConfirm.disabled = false;
       if (newCancel) newCancel.disabled = false;
       _navActive = false;
-      _searchEl?.focus();
+      if (_keepPopupOpenAfterSave) _searchEl?.focus();
+      if (saved && !_keepPopupOpenAfterSave) window.close();
     }
   };
   newConfirm?.addEventListener('click', saveSelection, { once: true });
@@ -907,7 +917,7 @@ function _fbCopy(text) {
 
 function _updateNavItems() {
   _navItems = Array.from(_treeEl.querySelectorAll('.link[data-link-id], .quick-save-item'))
-    .filter(el => !el.closest('[hidden]'));
+    .filter(el => !el.closest('[hidden]') && el.getClientRects().length > 0);
 }
 
 function _setNavFocus(index) {
@@ -920,7 +930,7 @@ function _setNavFocus(index) {
 
   _navIndex = index;
   _navItems[_navIndex].classList.add('kb-focused');
-  _navItems[_navIndex].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  _navItems[_navIndex].scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
 function _resetNav() { _navIndex = -1; _navItems = []; }
@@ -954,6 +964,7 @@ function _handleKeydown(e) {
         _showSavePageUI();
       } else if (e.shiftKey) {
         _openLink(_navItems[_navIndex].dataset.url, 'current');
+        window.close();
       } else {
         _openLink(_navItems[_navIndex].dataset.url, 'active');
       }
@@ -988,6 +999,7 @@ function _handleKeydown(e) {
     e.preventDefault();
     _navActive = true;
     _openLink(link.dataset.url, e.key === 'ArrowLeft' ? 'current' : 'background');
+    if (e.key === 'ArrowLeft') window.close();
     return;
   }
 

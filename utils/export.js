@@ -7,7 +7,9 @@ export function hasExportableContent(tree) {
 }
 
 function _timestamp(prefix) {
-    const stamp = new Date().toISOString().replace(/[-:.]/g, '');
+    const date = new Date();
+    const pad = value => String(value).padStart(2, '0');
+    const stamp = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(date.getMinutes())}`;
     return `${prefix}-${stamp}`;
 }
 
@@ -19,6 +21,8 @@ export function buildTxtContent(tree) {
             const url = (link.url || '').trim();
             if (title) lines.push(`- ${title} | ${url}`);
             else if (url) lines.push(`- ${url}`);
+            const description = (link.description || '').trim();
+            if (description) lines.push(`> ${description}`);
             if (link.children?.length) walkLinks(link.children);
         }
     }
@@ -60,26 +64,39 @@ export function parseTxtToTree(text) {
 function parseCompactFormat(text) {
     const root = [];
     const stack = [];
+    let lastLink = null;
     for (const rawLine of text.split(/\r?\n/)) {
         const line = rawLine.trim();
+        if (!line) { lastLink = null; continue; }
         const heading = line.match(/^(#{1,})\s*(.*?)\s*$/);
         if (heading) {
             const depth = heading[1].length - 1;
+            const isRoot = depth === 0 && heading[2] === '__ROOT__';
             const node = { id: uid(), type: 'folder', title: heading[2], children: [], links: [] };
+            if (isRoot) node.__isRoot = true;
             while (stack.length > depth) stack.pop();
             if (depth === 0) root.push(node);
             else if (stack[depth - 1]) stack[depth - 1].children.push(node);
             else root.push(node);
             stack[depth] = node;
+            lastLink = null;
+            continue;
+        }
+        if (line.startsWith('>')) {
+            if (lastLink) lastLink.description = line.slice(1).trim();
+            lastLink = null;
             continue;
         }
         const bullet = line.match(/^-\s+(.+)$/);
-        if (!bullet || !stack.length) continue;
+        if (!bullet || !stack.length) { lastLink = null; continue; }
         const value = bullet[1].trim();
-        const sep = value.indexOf(' | ');
-        const title = sep < 0 ? '' : value.slice(0, sep).trim();
-        const url = (sep < 0 ? value : value.slice(sep + 3)).trim();
-        if (url) stack[stack.length - 1].links.push({ id: uid(), title, url, description: '' });
+        const sep = value.lastIndexOf('|');
+        const title = sep < 0 ? '' : value.slice(0, sep).trim().replace(/\|$/, '').trim();
+        const url = (sep < 0 ? value : value.slice(sep + 1)).trim();
+        if (url) {
+            lastLink = { id: uid(), title, url, description: '' };
+            stack[stack.length - 1].links.push(lastLink);
+        } else lastLink = null;
     }
     return root;
 }
