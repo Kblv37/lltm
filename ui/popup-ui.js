@@ -930,7 +930,7 @@ function _setNavFocus(index) {
 
   _navIndex = index;
   _navItems[_navIndex].classList.add('kb-focused');
-  _navItems[_navIndex].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  _navItems[_navIndex].scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
 function _resetNav() { _navIndex = -1; _navItems = []; }
