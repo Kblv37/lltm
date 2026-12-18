@@ -1,6 +1,6 @@
 # LLTM — Local Link Tree & Bookmarks Manager
 
-**Version 3.9.2** · Chrome Extension · Manifest V3
+**Version 3.9.3** · Chrome Extension · Manifest V3
 
 I’m **Jahongir Qobilov** (`[@Kblv37](https://github.com/Kblv37)`). I built LLTM to organize bookmarks as a searchable tree without requiring an account with an LLTM service. My goal was a fast, local-first extension with no external runtime libraries.
 
