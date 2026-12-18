@@ -1,5 +1,5 @@
 
-import { safeArray, countLinks, findParentAndIndex, findLinkParent } from '../core/tree.js';
+import { safeArray, rootFirstNodes, countLinks, findParentAndIndex, findLinkParent } from '../core/tree.js';
 import { getFaviconUrl } from '../utils/favicon.js';
 import { debounce } from '../utils/debounce.js';
 import { t, getLanguage } from '../utils/i18n.js';
@@ -133,12 +133,24 @@ export function renderTree(list, query, collapsed) {
   _treeEl.innerHTML = '';
   _resetNav();
 
-  const nodes = (list && list.length > 0) ? list : safeArray(_cachedTree);
+  const nodes = rootFirstNodes((list && list.length > 0) ? list : _cachedTree);
   if (!nodes.length) { _renderEmpty(); return; }
 
   const frag = document.createDocumentFragment();
-  for (const node of nodes) _renderNode(node, frag);
+  for (const node of nodes) _renderNodeForPopup(node, frag);
   _treeEl.appendChild(frag);
+  _updateNavItems();
+  if (_navItems.length) _setNavFocus(0);
+}
+
+function _renderNodeForPopup(node, container) {
+  if (node?.__isRoot) {
+    for (const link of safeArray(node.links)) {
+      if (link && (link.url || link.title)) container.appendChild(_renderLink(link));
+    }
+  } else {
+    _renderNode(node, container);
+  }
 }
 
 function _doRender() {
@@ -152,7 +164,7 @@ function _doRender() {
       : _filterTreeDeepFlat(_cachedTree, _query);
     isDeepFlat = true;
   } else {
-    list = safeArray(_cachedTree);
+    list = rootFirstNodes(_cachedTree);
   }
 
   _treeEl.innerHTML = '';
@@ -171,18 +183,7 @@ function _doRender() {
     if (quickSave && list.length === 0) frag.appendChild(_renderQuickSaveAction());
   } else {
     for (let i = 0; i < list.length; i++) {
-      const node = list[i];
-      if (node.__isRoot) {
-        const links = node.links;
-        if (links) {
-          for (let j = 0; j < links.length; j++) {
-            const link = links[j];
-            if (link && (link.url || link.title)) frag.appendChild(_renderLink(link));
-          }
-        }
-      } else {
-        _renderNode(node, frag);
-      }
+      _renderNodeForPopup(list[i], frag);
     }
   }
 
@@ -257,7 +258,7 @@ function _renderEmpty() {
 function _collectDeepMatches(tree, needle) {
   const results = [];
 
-  function searchLinks(links, path) {
+  function searchLinks(links, path, isRoot = false) {
     for (const link of safeArray(links)) {
       if (!link) continue;
       const title = (link.title || '').toLowerCase();
@@ -271,19 +272,19 @@ function _collectDeepMatches(tree, needle) {
           : url.startsWith(needle) ? 3
           : url.includes(needle) ? 4
           : 5;
-        results.push({ link, breadcrumb: path.slice(), score, order: results.length });
+        results.push({ link, breadcrumb: path.slice(), score, order: results.length, isRoot });
       }
       if (Array.isArray(link.children) && link.children.length > 0) {
-        searchLinks(link.children, [...path, link.title || link.url || '']);
+        searchLinks(link.children, [...path, link.title || link.url || ''], isRoot);
       }
     }
   }
 
   function searchNodes(nodes, path) {
-    for (const node of safeArray(nodes)) {
+    for (const node of rootFirstNodes(nodes)) {
       if (!node) continue;
       const nodePath = node.__isRoot ? path : [...path, node.title || ''];
-      searchLinks(safeArray(node.links), nodePath);
+      searchLinks(safeArray(node.links), nodePath, !!node.__isRoot);
       searchNodes(safeArray(node.children), nodePath);
     }
   }
@@ -295,7 +296,7 @@ function _collectDeepMatches(tree, needle) {
 function _filterTreeDeepFlat(tree, query) {
   if (!query || !query.trim()) return [];
   const needle = query.toLowerCase().trim();
-  return _collectDeepMatches(tree, needle).sort((a, b) => a.score - b.score || a.order - b.order);
+  return _collectDeepMatches(tree, needle).sort((a, b) => Number(b.isRoot) - Number(a.isRoot) || a.score - b.score || a.order - b.order);
 }
 
 function _filterTreeDeepFlatWithLayout(tree, query) {
@@ -511,6 +512,7 @@ function _showDesc(link) {
 function _showSavePageUI() {
   const overlay = document.getElementById('savePageOverlay');
   if (!overlay) return;
+  let isSaving = false;
 
   const titleInput = document.getElementById('savePageTitleInput');
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
@@ -608,7 +610,9 @@ function _showSavePageUI() {
     item.focus();
   };
 
+  overlay.hidden = false;
   overlay.style.display = 'flex';
+  overlay.setAttribute('aria-hidden', 'false');
   titleInput?.focus();
   titleInput?.select();
 
@@ -620,21 +624,45 @@ function _showSavePageUI() {
   cancelBtn?.parentNode?.replaceChild(newCancel, cancelBtn);
 
   const saveSelection = async () => {
-    overlay.style.display = 'none';
+    if (isSaving || overlay.hidden || overlay.style.display !== 'flex') return;
+    isSaving = true;
+    if (newConfirm) newConfirm.disabled = true;
+    if (newCancel) newCancel.disabled = true;
     const sel = folderList.querySelector('.selected');
     const folderId = sel?.dataset.folderId || null;
     const customTitle = document.getElementById('savePageTitleInput')?.value?.trim() || null;
     const linkId = sel?.dataset.linkId || null;
-    await _onSavePage?.(folderId, customTitle, linkId);
+    try {
+      await _onSavePage?.(folderId, customTitle, linkId);
+    } catch (error) {
+      console.warn('[popup] page save failed:', error);
+      showToast(t('saveFailed'));
+    } finally {
+      overlay.style.display = 'none';
+      overlay.hidden = true;
+      overlay.setAttribute('aria-hidden', 'true');
+      isSaving = false;
+      if (newConfirm) newConfirm.disabled = false;
+      if (newCancel) newCancel.disabled = false;
+      _navActive = false;
+      _searchEl?.focus();
+    }
   };
   newConfirm?.addEventListener('click', saveSelection, { once: true });
 
-  const cancel = () => { overlay.style.display = 'none'; };
+  const cancel = () => {
+    if (isSaving) return;
+    overlay.style.display = 'none';
+    overlay.hidden = true;
+    overlay.setAttribute('aria-hidden', 'true');
+  };
   overlay.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } };
   newCancel?.addEventListener('click', cancel, { once: true });
   titleInput.onkeydown = e => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      e.stopPropagation();
+      if (isSaving || overlay.hidden || overlay.style.display !== 'flex') return;
       titleInput.blur();
       const first = folderList.querySelector('.selected') || folderList.querySelector('.sp-folder-item');
       folderList.querySelector('.selected')?.classList.remove('selected');
@@ -644,11 +672,15 @@ function _showSavePageUI() {
     else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
   };
   folderList.onkeydown = e => {
+    if (overlay.hidden || overlay.style.display !== 'flex' || isSaving) {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); }
+      return;
+    }
     const items = Array.from(folderList.querySelectorAll('.sp-folder-item'));
     const focusedIndex = items.indexOf(document.activeElement);
     const selectedIndex = items.indexOf(folderList.querySelector('.selected'));
     if (e.key === 'Escape') { e.preventDefault(); cancel(); return; }
-    if (e.key === 'Enter') { e.preventDefault(); saveSelection(); return; }
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); saveSelection(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const delta = e.key === 'ArrowDown' ? 1 : -1;

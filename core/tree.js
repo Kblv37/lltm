@@ -10,6 +10,11 @@ export function clone(obj) {
     try { return JSON.parse(JSON.stringify(obj)); } catch { return obj; }
 }
 
+export function rootFirstNodes(nodes) {
+    const items = safeArray(nodes);
+    return [...items.filter(node => node?.__isRoot), ...items.filter(node => !node?.__isRoot)];
+}
+
 export function normalizeLink(l) {
     if (!l) return null;
     const result = {
@@ -38,7 +43,7 @@ export function normalizeNode(node) {
 }
 
 export function normalizeTree(data) {
-    return safeArray(data).map(normalizeNode).filter(Boolean);
+    return rootFirstNodes(safeArray(data).map(normalizeNode).filter(Boolean));
 }
 
 export function filterTree(list, query) {

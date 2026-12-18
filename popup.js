@@ -37,54 +37,62 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const treeEl = document.getElementById('tree');
 
+    let isSavingPage = false;
     async function handleSavePage(targetFolderId, customTitle, targetLinkId) {
-        let tab;
+        if (isSavingPage) return false;
+        isSavingPage = true;
         try {
-            const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-            tab = tabs[0];
-        } catch { showToast(t('noTabAccess')); return; }
+            let tab;
+            try {
+                const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+                tab = tabs[0];
+            } catch { showToast(t('noTabAccess')); return false; }
 
-        if (!tab?.url) { showToast(t('noTabUrl')); return; }
+            if (!tab?.url) { showToast(t('noTabUrl')); return false; }
 
-        const newLink = { id: uid(), title: customTitle || tab.title || tab.url, url: tab.url, description: '' };
-        const updatedTree = clone(getCachedTree());
+            const newLink = { id: uid(), title: customTitle || tab.title || tab.url, url: tab.url, description: '' };
+            const updatedTree = clone(getCachedTree());
 
-        if (targetLinkId) {
-            (function insertAsChild(nodes) {
-                for (const n of nodes) {
-                    if (!n) continue;
-                    for (const l of (n.links || [])) {
-                        if (l.id === targetLinkId) {
-                            l.children = l.children || [];
-                            l.children.push(newLink);
-                            return true;
+            if (targetLinkId) {
+                (function insertAsChild(nodes) {
+                    for (const n of nodes) {
+                        if (!n) continue;
+                        for (const l of (n.links || [])) {
+                            if (l.id === targetLinkId) {
+                                l.children = l.children || [];
+                                l.children.push(newLink);
+                                return true;
+                            }
+                            if (l.children && insertAsChild([{ links: l.children, children: [] }])) return true;
                         }
-                        if (l.children && insertAsChild([{ links: l.children, children: [] }])) return true;
+                        if (insertAsChild(n.children || [])) return true;
                     }
-                    if (insertAsChild(n.children || [])) return true;
-                }
-                return false;
-            })(updatedTree);
-        } else if (targetFolderId) {
-            (function insertLink(nodes) {
-                for (const n of nodes) {
-                    if (!n) continue;
-                    if (n.id === targetFolderId) { (n.links = n.links || []).push(newLink); return true; }
-                    if (insertLink(n.children || [])) return true;
-                }
-                return false;
-            })(updatedTree);
-        } else {
-            if (!updatedTree.length) {
-                updatedTree.push({ id: uid(), type: 'folder', title: t('savedPagesFolder'), children: [], links: [newLink] });
+                    return false;
+                })(updatedTree);
+            } else if (targetFolderId) {
+                (function insertLink(nodes) {
+                    for (const n of nodes) {
+                        if (!n) continue;
+                        if (n.id === targetFolderId) { (n.links = n.links || []).push(newLink); return true; }
+                        if (insertLink(n.children || [])) return true;
+                    }
+                    return false;
+                })(updatedTree);
             } else {
-                (updatedTree[0].links = updatedTree[0].links || []).push(newLink);
+                if (!updatedTree.length) {
+                    updatedTree.push({ id: uid(), type: 'folder', title: t('savedPagesFolder'), children: [], links: [newLink] });
+                } else {
+                    (updatedTree[0].links = updatedTree[0].links || []).push(newLink);
+                }
             }
-        }
 
-        await saveTree(updatedTree);
-        updateCachedTree(updatedTree);
-        prewarmFavicons(updatedTree);
+            await saveTree(updatedTree);
+            updateCachedTree(updatedTree);
+            prewarmFavicons(updatedTree);
+            return true;
+        } finally {
+            isSavingPage = false;
+        }
     }
 
     async function handleSaveTabs(sessionName) {
